@@ -1,0 +1,31 @@
+{
+  "name": "stt-social-media-engine",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test dist/tests/media-*.test.js dist/tests/timeline-*.test.js dist/tests/engine-*.test.js dist/tests/publication-*.test.js dist/tests/editorial-*.test.js dist/tests/claude-*.test.js",
+    "api": "node dist/src/api.js",
+    "worker": "node dist/src/worker.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/platform-express": "12.6.3",
+    "@nestjs/swagger": "12.1.3",
+    "bullmq": "6.7.12",
+    "ioredis": "6.1.1",
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3"
+  }
+}

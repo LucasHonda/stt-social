@@ -1,0 +1,180 @@
+name: stt-social-media
+x-engine: &engine
+  image: stt-social-engine:phase1
+  user: "1000:1000"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  pids_limit: 256
+  env_file: [./config/media.env]
+  volumes:
+    - ./cache:/data/apps/stt-social/cache
+    - ./config:/data/apps/stt-social/config
+    - ./config/rclone.conf:/data/apps/stt-social/config/rclone.conf:ro
+    - ./config/internal-api-key:/run/secrets/internal_api_key:ro
+    - ./scripts:/data/apps/stt-social/scripts:ro
+    - ./bin:/data/apps/stt-social/bin:ro
+    - ./logs:/data/apps/stt-social/logs
+    - ./state:/data/apps/stt-social/state
+  tmpfs: ["/tmp:size=128m,mode=1777"]
+  stop_grace_period: 20s
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+services:
+  api:
+    <<: *engine
+    image: stt-social-engine:final
+    command: [node,dist/src/api.js]
+    cpus: 0.5
+    mem_limit: 384m
+    ports: ["127.0.0.1:3181:3180"]
+    environment:
+      PUBLIC_BASE_URL: https://social.sttsoft.com.br
+    group_add: ["2000"]
+  publication-worker:
+    <<: *engine
+    image: stt-social-engine:final
+    command: [node,dist/src/publication-worker.js]
+    cpus: 0.75
+    mem_limit: 512m
+    environment:
+      PUBLIC_BASE_URL: https://social.sttsoft.com.br
+  publication-public:
+    image: stt-social-engine:final
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    pids_limit: 96
+    cpus: 0.5
+    mem_limit: 384m
+    env_file: [./config/media.env]
+    environment:
+      PUBLIC_BASE_URL: https://social.sttsoft.com.br
+      WEB_UPSTREAM: http://web:3000
+    command: [node,dist/src/publication-public.js]
+    ports: ["127.0.0.1:3182:3182"]
+    volumes:
+      - ./cache:/data/apps/stt-social/cache:ro
+      - ./config/instagram.json:/data/apps/stt-social/config/instagram.json:ro
+      - ./config/social-encryption-key:/data/apps/stt-social/config/social-encryption-key:ro
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    depends_on:
+      postgres: {condition: service_healthy}
+  editorial-worker:
+    <<: *engine
+    image: stt-social-engine:final
+    command: [node,dist/src/editorial-worker.js]
+    cpus: 0.75
+    mem_limit: 768m
+    environment:
+      PUBLIC_BASE_URL: https://social.sttsoft.com.br
+    stop_grace_period: 40s
+    group_add: ["2000"]
+  claude-code:
+    image: stt-social-claude:2.1.332
+    user: "1001:2000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    pids_limit: 128
+    cpus: 0.75
+    mem_limit: 1g
+    environment:
+      HOME: /home/claude
+      DISABLE_AUTOUPDATER: "1"
+      CLAUDE_CONTROL_ROOT: /control
+      CLAUDE_WORK_ROOT: /work
+    volumes:
+      - ./state/claude-control:/control
+      - ./cache/processing/claude-analysis/scratch:/work:ro
+      - ./claude-auth:/home/claude
+    tmpfs: ["/tmp:size=128m,uid=1001,gid=2000,mode=0700"]
+    networks:
+      claude-egress: {ipv4_address: "10.239.44.34"}
+  web:
+    image: stt-social-web:final
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    pids_limit: 128
+    cpus: 0.75
+    mem_limit: 512m
+    env_file: [./config/media.env]
+    environment:
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      DASHBOARD_ORIGIN: https://social.sttsoft.com.br
+      DASHBOARD_AUTH_FILE: /app/config/dashboard-auth.json
+      INTERNAL_API_URL: http://api:3180
+      INTERNAL_API_KEY_FILE: /run/secrets/internal_api_key
+    volumes:
+      - ./config/web:/app/config:ro
+      - ./config/internal-api-key:/run/secrets/internal_api_key:ro
+    tmpfs: ["/tmp:size=64m,mode=1777","/app/.next/cache:size=32m,uid=1000,gid=1000,mode=0700"]
+    ports: ["127.0.0.1:3183:3000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      api: {condition: service_started}
+  media-worker:
+    <<: *engine
+    image: stt-social-engine:final
+    command: [node,dist/src/worker.js]
+    cpus: 2.0
+    mem_limit: 2g
+    devices: [/dev/dri/renderD128:/dev/dri/renderD128]
+    group_add: ["991","44"]
+    environment:
+      LIBVA_DRIVER_NAME: i965
+      RENDER_CONCURRENCY: "1"
+      FFMPEG_THREADS: "2"
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    cpus: 0.5
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: stt_social
+      POSTGRES_DB: stt_social
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes: [media-postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U stt_social -d stt_social"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    cpus: 0.25
+    mem_limit: 192m
+    command: [redis-server,--appendonly,"yes",--maxmemory,128mb,--maxmemory-policy,noeviction,--requirepass,"${REDIS_PASSWORD:?required}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?required}
+    volumes: [media-redis:/data]
+    healthcheck:
+      test: [CMD,redis-cli,ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+networks:
+  claude-egress:
+    name: stt-social-claude-egress
+    driver: bridge
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: sttcld0
+    ipam:
+      config: [{subnet: "10.239.44.32/28"}]
+  default:
+    ipam:
+      config: [{subnet: "10.239.44.16/28"}]
+volumes:
+  media-postgres:
+  media-redis:

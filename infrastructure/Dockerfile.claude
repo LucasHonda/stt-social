@@ -1,0 +1,24 @@
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS verify
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg && rm -rf /var/lib/apt/lists/*
+WORKDIR /verify
+RUN curl --fail --silent --show-error --location https://downloads.claude.ai/keys/claude-code.asc -o release-key.asc \
+ && gpg --batch --import release-key.asc \
+ && test "$(gpg --batch --with-colons --fingerprint security@anthropic.com | awk -F: '$1=="fpr"{print $10;exit}')" = '31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE' \
+ && curl --fail --silent --show-error --location https://downloads.claude.ai/claude-code-releases/2.1.332/manifest.json -o manifest.json \
+ && curl --fail --silent --show-error --location https://downloads.claude.ai/claude-code-releases/2.1.332/manifest.json.sig -o manifest.json.sig \
+ && gpg --batch --verify manifest.json.sig manifest.json \
+ && curl --fail --silent --show-error --location https://downloads.claude.ai/claude-code-releases/2.1.332/linux-x64/claude -o claude \
+ && echo 'a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026  claude' | sha256sum -c - \
+ && node -e "if(require('./manifest.json').platforms['linux-x64'].checksum!=='a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026')process.exit(1)" \
+ && chmod 755 claude
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates util-linux && rm -rf /var/lib/apt/lists/* \
+ && groupadd -g 2000 claude && useradd -u 1001 -g 2000 -m -d /home/claude -s /bin/sh claude \
+ && mkdir -p /control/jobs /work /opt/claude-runner && chown -R 1001:2000 /control /work /home/claude
+COPY --from=verify /verify/claude /usr/local/bin/claude
+COPY --from=verify /verify/manifest.json /verify/manifest.json.sig /opt/claude-runner/
+COPY infrastructure/claude-code/runner.cjs /opt/claude-runner/runner.cjs
+ENV HOME=/home/claude DISABLE_AUTOUPDATER=1 CLAUDE_CONTROL_ROOT=/control CLAUDE_WORK_ROOT=/work
+USER 1001:2000
+WORKDIR /tmp
+ENTRYPOINT ["flock","--nonblock","/control/runner.lock","node","/opt/claude-runner/runner.cjs"]

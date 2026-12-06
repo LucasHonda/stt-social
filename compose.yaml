@@ -1,0 +1,26 @@
+services:
+  storage:
+    image: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 1.0
+    mem_limit: 512m
+    pids_limit: 64
+    restart: "no"
+    volumes:
+      - ./config/rclone.conf:/config/rclone/rclone.conf:ro
+      - ./cache:/data
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    environment:
+      RCLONE_CONFIG: /config/rclone/rclone.conf
+      RCLONE_MEGA_USE_HTTPS: "true"
+    command: [version]
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${STT_SOCIAL_SUBNET:-10.239.44.0/28}

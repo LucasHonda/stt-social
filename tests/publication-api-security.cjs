@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict'),fs=require('node:fs/promises');
+const {api}=require('/app/dist/src/cli');
+async function main(){const checks=[];
+ let r=await fetch('http://127.0.0.1:3180/social/accounts');assert.equal(r.status,401);checks.push('unauthenticated internal API denied');
+ r=await fetch('http://127.0.0.1:3180/publications/drafts',{headers:{authorization:'Bearer invalid'}});assert.equal(r.status,401);checks.push('invalid bearer denied');
+ assert.deepEqual(await api('/publishing/settings'),{mode:'TEST',enabled:false});
+ const providers=await api('/social/providers');assert.equal(providers.providers[0].name,'instagram');assert.equal(providers.providers[0].configured,false);checks.push('actual integration reports unconfigured');
+ assert.deepEqual(await api('/social/accounts'),[]);checks.push('no connected account or placeholder credentials');
+ await assert.rejects(api('/publishing/resume','POST',{mode:'AUTONOMOUS',confirm:true}),/CAPABILITY_UNSUPPORTED/);assert.deepEqual(await api('/publishing/settings'),{mode:'TEST',enabled:false});checks.push('Autonomous activation refused persistently');
+ await assert.rejects(api('/publishing/resume','POST',{mode:'SUPERVISED'}),/CONFIRMATION_REQUIRED/);checks.push('publishing activation requires explicit confirmation');
+ await assert.rejects(api('/publication-tools/shell','POST',{command:'anything'}),/CAPABILITY_UNSUPPORTED/);checks.push('unknown tools refused');
+ await assert.rejects(api('/publication-tools/get_instagram_profile','POST',{accountId:'../secret'}),/INVALID_REQUEST/);checks.push('tool contract rejects traversal account');
+ await assert.rejects(api('/publication-tools/approve_publication','POST',{id:'00000000-0000-4000-8000-000000000001',confirm:false}),/INVALID_REQUEST/);checks.push('tool approval cannot omit required confirmation/version/hash');
+ await assert.rejects(api('/publications/not-a-uuid/status'),/JOB_NOT_FOUND/);checks.push('malformed publication ID structured404');
+ const spec=await api('/openapi.json');assert.ok(spec.components.schemas.PublicationPlan);assert.ok(spec.components.schemas.PublicationTool_approve_publication);assert.ok(spec.paths['/publications/{id}/approve']);checks.push('OpenAPI includes plans tools and approval contract');
+ r=await fetch('http://publication-public:3182/social/oauth/instagram/callback?state=invalid&code=redacted-fixture');assert.equal(r.status,400);const body=await r.text();assert.ok(!body.includes('redacted-fixture'));checks.push('public callback rejects CSRF and does not echo code');
+ for(const path of ['/health','/openapi.json','/social/accounts','/jobs','/publishing/resume'])assert.equal((await fetch('http://publication-public:3182'+path)).status,404);checks.push('all tested internal routes unavailable publicly');
+ r=await fetch('http://publication-public:3182/privacy');assert.equal(r.status,200);assert.match(await r.text(),/projeto pessoal/);checks.push('truthful local privacy route available');
+ const result={at:new Date().toISOString(),passed:checks.length,failed:0,checks};await fs.writeFile('/data/apps/stt-social/state/phase2-api-security.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
+}
+main().catch(e=>{console.error(e.message);process.exitCode=1;});

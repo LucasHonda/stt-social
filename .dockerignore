@@ -1,0 +1,14 @@
+config/
+cache/
+logs/
+bin/
+node_modules/
+**/node_modules/
+**/.next/
+**/artifacts/
+.git/
+dist/
+*.tar*
+state/
+artifacts/
+claude-auth

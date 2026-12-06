@@ -1,0 +1,9 @@
+FROM node:24-bookworm-slim AS node
+FROM ubuntu:26.04
+ENV DEBIAN_FRONTEND=noninteractive LIBVA_DRIVER_NAME=i965 NODE_ENV=production
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg i965-va-driver-shaders vainfo python3 fonts-dejavu-core ca-certificates procps time && rm -rf /var/lib/apt/lists/*
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+RUN if ! getent passwd 1000 >/dev/null; then groupadd -g 1000 stt && useradd -u 1000 -g 1000 -m stt; fi
+USER 1000:1000
+WORKDIR /app
+CMD ["node", "--version"]

@@ -1,0 +1,13 @@
+[Unit]
+Description=STT Social dedicated Claude network isolation
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /data/apps/stt-social/scripts/claude-egress.py
+
+[Install]
+WantedBy=multi-user.target docker.service

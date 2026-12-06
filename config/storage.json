@@ -1,0 +1,9 @@
+{
+  "cacheLimitBytes": 42949672960,
+  "minimumFreeBytes": 53687091200,
+  "transfers": 2,
+  "processingConcurrency": 1,
+  "timeoutSeconds": 900,
+  "remote": "stt-mega",
+  "remoteRoot": "STT-Social"
+}

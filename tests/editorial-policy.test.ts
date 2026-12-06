@@ -1,0 +1,33 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {evaluateEditorialPolicy} from '../src/editorial-policy';
+const now=new Date('2027-05-10T17:00:00Z');
+const base:any={now,mode:'AUTONOMOUS',killEnabled:true,accountEnabled:true,accountId:'ig',projectId:'italia',type:'REEL',authorization:{accountId:'ig',projectId:'italia',startsAt:'2027-05-01T00:00:00Z',endsAt:'2027-05-31T23:59:59Z',active:true,policy:{types:['REEL'],maxPostsPerDay:1,maxPostsPerWeek:5,budgetUsd:2,minimumDelayHours:12,allowedHours:[18,19,20],timezone:'Europe/Rome'}},dailyCount:0,weeklyCount:0,costUsd:.1,ageHours:24,review:{technicalPassed:true,editorialPassed:true,privacyFlags:[],requiresReview:false},duplicate:false,permissionsAvailable:true,integrity:true};
+test('deterministic authorization scopes account/project/window/cost/privacy/kill independently of model',()=>{
+ assert.equal(evaluateEditorialPolicy(base).allowed,true);
+ for(const changed of [{killEnabled:false},{accountEnabled:false},{accountId:'wrong'},{projectId:'wrong'},{dailyCount:1},{weeklyCount:5},{costUsd:3},{ageHours:1},{review:{...base.review,privacyFlags:['PASSPORT']}},{duplicate:true},{integrity:false},{permissionsAvailable:false},{now:new Date('2027-06-01T00:00:00Z')}])assert.equal(evaluateEditorialPolicy({...base,...changed}).allowed,false);
+ assert.equal(evaluateEditorialPolicy({...base,mode:'SUPERVISED',humanApproved:false}).allowed,false);
+ assert.equal(evaluateEditorialPolicy({...base,mode:'SUPERVISED',humanApproved:true}).allowed,true);
+});
+import {checkEditorialPublication} from '../src/editorial-policy';
+import {requestIdentity} from '../src/job-contracts';
+test('publication gate accepts distinct segments of one source and rejects missing or changed source',async()=>{
+ const selected=[{mediaId:'video',start:0,end:4},{mediaId:'video',start:8,end:12}];
+ const plan={selected},fingerprint=requestIdentity({type:'REEL',sources:selected.map(s=>({sha256:'verified',start:s.start,end:s.end}))});
+ const run={id:'run',project_id:'italia',type:'REEL',version:1,plan,result:{contentFingerprint:fingerprint,review:{technical:{passed:true},editorial:{passed:true},privacy:{flags:[],requiresReview:false}}}};
+ let media:any[]=[{id:'video',sha256:'verified',status:'READY',first_seen_at:new Date(Date.now()-24*3600_000)}];
+ const client={query:async(sql:string)=>{let rows:any[]=[];
+ if(sql.includes('FROM editorial_runs WHERE publication_id'))rows=[run];
+ else if(sql.includes('FROM publication_approvals'))rows=[{actor:'policy:auth'}];
+ else if(sql.includes('FROM editorial_settings'))rows=[{value:{mode:'AUTONOMOUS',enabled:true}}];
+ else if(sql.includes('FROM editorial_projects'))rows=[{status:'ACTIVE',settings:{accountId:'ig'}}];
+ else if(sql.includes('FROM social_accounts'))rows=[{status:'CONNECTED',publishing_enabled:true,permissions:['instagram_business_content_publish']}];
+ else if(sql.includes('FROM publication_settings'))rows=[{value:{enabled:true}}];
+ else if(sql.includes('FROM editorial_authorizations'))rows=[{id:'auth',project_id:'italia',account_id:'ig',active:true,starts_at:new Date(Date.now()-86400_000),ends_at:new Date(Date.now()+86400_000),policy:{...base.authorization.policy,allowedHours:Array.from({length:24},(_,i)=>i)}}];
+ else if(sql.includes('FROM editorial_media'))rows=media;
+ else if(sql.includes('FROM publication_attempts'))rows=[{daily:0,weekly:0}];
+ else if(sql.includes('FROM ai_calls'))rows=[{usd:0}];
+ return {rows,rowCount:rows.length};}};
+ const publication={id:'pub',plan:{projectId:'italia',accountId:'ig',type:'REEL'}};
+ assert.equal((await checkEditorialPublication(publication,client)).allowed,true);
+ media=[];await assert.rejects(()=>checkEditorialPublication(publication,client),/INTEGRITY/);
+ media=[{id:'video',sha256:'changed',status:'READY',first_seen_at:new Date(Date.now()-24*3600_000)}];await assert.rejects(()=>checkEditorialPublication(publication,client),/INTEGRITY/);
+});

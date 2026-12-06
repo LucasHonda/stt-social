@@ -1,0 +1,4 @@
+# Rule prepared for the existing ingress, immediately before its catch-all.
+# This is a fragment, not a replacement for the full shared configuration.
+- hostname: social.sttsoft.com.br
+  service: http://127.0.0.1:3182

@@ -1,0 +1,4 @@
+FROM stt-social-runtime:phase1
+USER root
+RUN apt-get update -qq && apt-get install -y --no-install-recommends i965-va-driver-shaders && rm -rf /var/lib/apt/lists/*
+USER 1000:1000

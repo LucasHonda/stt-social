@@ -1,0 +1,12 @@
+const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const {ffmpeg}=require('/app/dist/src/process'),{inspectMedia}=require('/app/dist/src/media'),{validateTimeline,renderTimeline}=require('/app/dist/src/timeline');
+(async()=>{const root=await fs.mkdtemp(path.join(os.tmpdir(),'stt-hw-'));process.env.CACHE_ROOT=root;
+try{const source=path.join(root,'source.mp4'),output=path.join(root,'result.mp4'),ctx={workDir:path.join(root,'work')};await fs.mkdir(ctx.workDir);
+await ffmpeg(['-f','lavfi','-i','testsrc2=size=640x360:rate=30:duration=2','-c:v','libx264','-threads','2',source]);
+const info=await inspectMedia(source,ctx);
+const timeline=validateTimeline({schemaVersion:'1.0',projectId:'hardware-proof',output:{width:320,height:180,fps:30,fit:'contain',videoBitrate:'1M'},timeline:[{id:'one',source:{provider:'mega',path:'library/source.mp4'},start:0,end:1}],render:{provider:'auto',fallback:true}});
+const result=await renderTimeline(timeline,{'library/source.mp4':{path:source,info}},output,ctx);
+assert.equal(result.provider,'intel_vaapi');assert.deepEqual(result.acceleration,['decode','scale','encode']);
+const validated=await inspectMedia(output,ctx);assert.equal(validated.integrity,true);assert.equal(validated.width,320);assert.equal(validated.height,180);assert.equal(validated.hasAudio,true);
+console.log(JSON.stringify({status:'passed',result,output:{width:validated.width,height:validated.height,duration:validated.duration,codec:validated.codec,fps:validated.fps,hasAudio:validated.hasAudio}}));
+}finally{await fs.rm(root,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exit(1);});

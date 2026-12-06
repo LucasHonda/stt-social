@@ -1,0 +1,8 @@
+const fs=require('node:fs/promises'),{api}=require('/app/dist/src/cli'),{db}=require('/app/dist/src/db');
+async function main(){const ids=['6eee5b29-5b0d-48fa-9b5b-f745b5ff2b09','281a3779-d18f-465f-a4e3-7e3c22d0edd0'];
+ const result={at:new Date().toISOString(),health:await api('/health'),settings:await api('/publishing/settings'),accounts:await api('/social/accounts'),demos:(await db.query('SELECT p.id,p.status,p.plan_hash,p.version,p.result,j.attempts,j.status job_status FROM publication_plans p JOIN publication_jobs j ON j.publication_id=p.id WHERE p.id=ANY($1::uuid[]) ORDER BY p.id',[ids])).rows,realPublishedCount:Number((await db.query('SELECT count(*)n FROM published_content')).rows[0].n),pendingPublicationJobs:Number((await db.query("SELECT count(*)n FROM publication_jobs WHERE status IN('QUEUED','RUNNING')")).rows[0].n)};
+ if(result.settings.mode!=='TEST'||result.settings.enabled||result.realPublishedCount||result.accounts.length||result.pendingPublicationJobs)throw Error('Unexpected final publication state');
+ if(result.demos.length!==2||result.demos.some(p=>p.status!=='TEST_COMPLETED'))throw Error('Missing successful real-media TEST demos');
+ for(const id of ids){const preview=await api('/publications/'+id+'/preview');await fs.writeFile('/data/apps/stt-social/state/phase2-preview-'+id+'.json',JSON.stringify(preview,null,2));}
+ await fs.writeFile('/data/apps/stt-social/state/phase2-final-state.json',JSON.stringify(result,null,2));console.log(JSON.stringify({settings:result.settings,realPublishedCount:result.realPublishedCount,pendingPublicationJobs:result.pendingPublicationJobs,demos:result.demos.map(p=>({id:p.id,status:p.status,attempts:p.attempts}))}));await db.end();}
+main().catch(e=>{console.error(e.message);process.exitCode=1;});
