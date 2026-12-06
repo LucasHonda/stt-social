@@ -208,27 +208,26 @@ run_wizard() {
   TOTAL_STAGES=6
   banner "STT Social: configuração Instagram (sem publicação)"
   stage "Confirmar a conta"
-  say "Etapas: conta; app; tester; OAuth; arquivos locais opcionais; autorização."
-  say "Valores: Instagram App ID/Secret → config/instagram.json; chave aleatória → config/social-encryption-key."
+  say "Etapas: conta; app; configuração; redirect; arquivos locais opcionais; autorização."
+  say "Valores: Meta App ID/Secret e config_id → config/instagram.json; chave aleatória → config/social-encryption-key."
   say "Mantenha TEST e publicação desligada. Não informe senha, 2FA ou tokens ao chat."
-  open_url "https://developers.facebook.com/documentation/instagram-platform/create-an-instagram-app"
+  open_url "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started"
   step "Confirme no Instagram: conta profissional Business ou Creator, pública e própria/gerida."
   pause "Confirme a conta e pressione Enter (Ctrl-C para sair)."
   stage "Criar/configurar o app"
   open_url "https://developers.facebook.com/apps"
-  step "Guia oficial: Create App → Other → Business; nome STT Social e seu email real."
-  step "Adicionar produto Instagram → Set up → API setup with Instagram login."
-  note "Se a UI divergir, consulte docs/INSTAGRAM-SETUP.md; não migre de login por aproximação."
+  step "Criar app com o caso de uso: Gerenciar mensagens e conteúdo no Instagram."
+  step "Casos de uso → Personalizar → Configuração da API com login unificado."
+  note "A Meta não oferece mais API setup with Instagram login a apps novos. O unificado exige portfólio empresarial (sem CNPJ), não exige Página."
   pause "App criado/configurado? Enter para continuar."
-  stage "Tester e permissões"
-  step "App Roles → Roles, ou Instagram → API setup with Instagram login: adicione a conta própria pública."
-  step "Aceite o convite no Instagram se solicitado pela interface oficial."
-  step "Escopos: instagram_business_basic, instagram_business_content_publish, instagram_business_manage_insights."
+  stage "Configuração e permissões"
+  step "Criar nova configuração: variação Geral, token de usuário do sistema (SUAT), ativo = sua conta Instagram."
+  step "Permissões mínimas: instagram_basic e instagram_content_publish. Métricas: instagram_manage_insights."
+  step "Anote a Identificação da configuração (config_id)."
   warn "Não submeta App Review/Business Verification nem habilite Live Mode neste wizard."
-  pause "Conta e permissões configuradas? Enter para continuar."
+  pause "Configuração criada? Enter para continuar."
   stage "Callback oficial"
-  open_url "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login"
-  step "3. Set up Instagram business login → Business login settings → OAuth Redirect URIs."
+  step "Na mesma tela: URL de redirecionamento."
   say "Cadastre exatamente: https://social.sttsoft.com.br/social/oauth/instagram/callback"
   say "Domínio, HTTPS, callback e rotas legais precisam estar publicados/testados antes do consentimento."
   say "Rotas legais informativas: https://social.sttsoft.com.br/privacy, /terms e /data-deletion."
@@ -238,16 +237,18 @@ run_wizard() {
   if [[ "$mode" == --configure ]]; then
     command -v python3 >/dev/null || { warn "python3 é obrigatório para gravar JSON seguro."; return 1; }
     [[ -t 0 ]] || { warn "Execute interativamente no console do NAS, sem pipe de segredos."; return 1; }
-    step "Em Business login settings, copie Instagram App ID e Instagram App Secret."
-    ask INSTAGRAM_APP_ID "Instagram App ID (somente dígitos):"
+    step "Em Configurações do app → Básico, copie ID do app e Chave secreta do app."
+    ask INSTAGRAM_APP_ID "ID do app Meta (somente dígitos):"
     [[ "$INSTAGRAM_APP_ID" =~ ^[0-9]+$ ]] || { warn "App ID inválido."; return 1; }
-    ask_secret INSTAGRAM_APP_SECRET "Instagram App Secret (entrada oculta):"
+    ask_secret INSTAGRAM_APP_SECRET "Chave secreta do app (entrada oculta):"
     [[ -n "$INSTAGRAM_APP_SECRET" ]] || { warn "Segredo vazio."; return 1; }
+    ask INSTAGRAM_CONFIG_ID "config_id da configuração de login unificado (somente dígitos):"
+    [[ "$INSTAGRAM_CONFIG_ID" =~ ^[0-9]+$ ]] || { unset INSTAGRAM_APP_SECRET; warn "config_id inválido."; return 1; }
     if [[ -e "$config_dir/instagram.json" ]] && ! confirm "Substituir somente config/instagram.json existente?"; then
       unset INSTAGRAM_APP_SECRET; warn "Configuração preservada; nada gravado."; return 0
     fi
     # stdin pipe avoids secrets in argv/environment/history; Python serializes JSON safely.
-    printf '%s\0%s\0' "$INSTAGRAM_APP_ID" "$INSTAGRAM_APP_SECRET" | python3 -c '
+    printf '%s\0%s\0%s\0' "$INSTAGRAM_APP_ID" "$INSTAGRAM_APP_SECRET" "$INSTAGRAM_CONFIG_ID" | python3 -c '
 import json, os, pathlib, stat, sys, tempfile
 root=pathlib.Path(sys.argv[1]); cfg=root/"config"
 if cfg.is_symlink(): raise SystemExit("Refusing symlink config directory")
@@ -255,7 +256,7 @@ cfg.mkdir(mode=0o700, exist_ok=True)
 if cfg.stat().st_uid != os.getuid(): raise SystemExit("Config directory must belong to current NAS user")
 os.chmod(cfg,0o700)
 values=sys.stdin.buffer.read().split(b"\0")
-app_id,secret=values[0].decode(),values[1].decode()
+app_id,secret,config_id=values[0].decode(),values[1].decode(),values[2].decode()
 target=cfg/"instagram.json"; key=cfg/"social-encryption-key"
 if target.is_symlink() or key.is_symlink(): raise SystemExit("Refusing symlink credential target")
 if key.exists():
@@ -268,14 +269,14 @@ fd,tmp=tempfile.mkstemp(prefix=".instagram-",dir=cfg)
 try:
     os.fchmod(fd,0o600)
     with os.fdopen(fd,"w") as f:
-        json.dump(dict(appId=app_id,appSecret=secret,redirectUri="https://social.sttsoft.com.br/social/oauth/instagram/callback",apiVersion="v26.0"),f)
+        json.dump(dict(appId=app_id,appSecret=secret,redirectUri="https://social.sttsoft.com.br/social/oauth/instagram/callback",apiVersion="v26.0",login="unified",configId=config_id),f)
         f.write("\n");f.flush();os.fsync(f.fileno())
     os.replace(tmp,target)
 finally:
     if os.path.exists(tmp): os.unlink(tmp)
 print("Arquivos protegidos gravados; chave existente preservada. Nenhuma publicação habilitada.")
 ' "$base"
-    unset INSTAGRAM_APP_SECRET INSTAGRAM_APP_ID
+    unset INSTAGRAM_APP_SECRET INSTAGRAM_APP_ID INSTAGRAM_CONFIG_ID
     say "Recriando somente publication-public: bind mount de arquivo precisa receber o novo inode do JSON."
     "$base/scripts/media-compose.sh" up -d --no-deps --force-recreate publication-public
     say "Gateway recriado; publicação permanece desabilitada. Valide o callback antes do consentimento."
@@ -287,7 +288,7 @@ print("Arquivos protegidos gravados; chave existente preservada. Nenhuma publica
   say "Abra authorizationUrl na tela oficial. Contas: mesmo comando base, instagram accounts."
   say "Validação: mesmo comando base, instagram validate --account ACCOUNT."
   say "O backend recebe código/token diretamente. Não cole tokens, código OAuth, senha ou 2FA no terminal/chat."
-  step "Confira username, tipo, concessões OAuth históricas (liveVerified:false), expiração, perfil e limites reais."
+  step "Confira username, tipo, concessões lidas via debug_token na conexão, expiração (vazia = token de sistema sem validade), perfil e limites reais."
   say "Scopes não são reconsultados ao vivo; desconexão local não revoga na Meta. Remova em Apps and Websites quando necessário."
   say "Permaneça em TEST com publicação global/conta desligada. Reel e carrossel exigem aprovações separadas."
   printf '\nGuia encerrado. Configuração não comprova OAuth ou publicação.\n'

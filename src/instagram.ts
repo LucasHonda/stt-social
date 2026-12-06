@@ -9,10 +9,19 @@ export const instagramCircuitStore:InstagramCircuitStore={
  async reset(key){await db.query('DELETE FROM media_runtime WHERE name=$1',[key]);}
 };
 export const INSTAGRAM_SCOPES=['instagram_business_basic','instagram_business_content_publish','instagram_business_manage_insights'];
-export interface InstagramConfig { appId:string;appSecret:string;redirectUri:string;apiVersion:string; }
+// Unified Login (Facebook Login for Business + SUAT): Meta no longer offers Instagram Login to new apps.
+// Scopes come from the dashboard configuration (config_id); insights is optional.
+export const UNIFIED_SCOPES=['instagram_basic','instagram_content_publish'];
+export const PUBLISH_SCOPES=['instagram_business_content_publish','instagram_content_publish'];
+export type InstagramLogin='instagram'|'unified';
+export const requiredScopes=(login:InstagramLogin)=>login==='unified'?UNIFIED_SCOPES:INSTAGRAM_SCOPES;
+export const canPublish=(permissions:unknown)=>Array.isArray(permissions)&&PUBLISH_SCOPES.some(s=>permissions.includes(s));
+export interface InstagramConfig { appId:string;appSecret:string;redirectUri:string;apiVersion:string;login?:InstagramLogin;configId?:string; }
 export async function instagramConfig():Promise<InstagramConfig>{
  let value:InstagramConfig;try{value=JSON.parse(await fs.readFile(process.env.INSTAGRAM_CONFIG_FILE||storageBase+'/config/instagram.json','utf8'));}catch{throw new Error('Instagram configuration unavailable');}
  if(!/^\d+$/.test(value.appId)||!value.appSecret||!/^https:\/\//.test(value.redirectUri)||value.apiVersion!=='v26.0')throw new Error('Invalid Instagram configuration (requires HTTPS callback and verified v26.0)');
+ if(value.login===undefined)value.login='instagram';
+ if(!['instagram','unified'].includes(value.login)||(value.login==='unified'&&!/^\d+$/.test(value.configId||'')))throw new Error('Invalid Instagram configuration (unified login requires numeric configId)');
  return value;
 }
 export class InstagramError extends Error {
@@ -27,9 +36,10 @@ export type ContainerParams={media_type?:'REELS'|'CAROUSEL'|'VIDEO'|'IMAGE';imag
 export interface SocialProvider {name:string;getCapabilities():Promise<Record<string,unknown>>;getProfile(id:string):Promise<InstagramProfile>;}
 export class InstagramProvider implements SocialProvider {
  readonly name='instagram';
- constructor(private token:string,private fetcher:typeof fetch=fetch,private version='v26.0',private circuit:InstagramCircuitStore=instagramCircuitStore){}
+ constructor(private token:string,private fetcher:typeof fetch=fetch,private version='v26.0',private circuit:InstagramCircuitStore=instagramCircuitStore,readonly login:InstagramLogin='instagram'){}
+ get host(){return this.login==='unified'?'https://graph.facebook.com':'https://graph.instagram.com';}
  async request(path:string,method='GET',params:Record<string,unknown>={}):Promise<any>{
-  const url=new URL(`https://graph.instagram.com/${this.version}/${path}`),body=new URLSearchParams();
+  const url=new URL(`${this.host}/${this.version}/${path}`),body=new URLSearchParams();
   for(const [key,value] of Object.entries(params))if(value!==undefined)(method==='GET'?url.searchParams:body).set(key,Array.isArray(value)?value.join(','):String(value));
   const circuitKey='instagram-circuit:'+createHash('sha256').update(this.token).digest('hex');
   for(let attempt=0;;attempt++){
@@ -49,8 +59,10 @@ export class InstagramProvider implements SocialProvider {
    throw new InstagramError(code===190?'TOKEN_INVALID':code===10||code===200?'PERMISSION_DENIED':response.status===429?'RATE_LIMIT':Number.isFinite(code)?'META_'+code:'HTTP_'+response.status,recoverable,retryAfter,method==='POST'&&path.endsWith('/media_publish')&&response.status>=500);
   }
  }
- async getCapabilities(){return {photos:true,reels:true,carousels:true,insights:true,resumableUpload:false,login:'instagram',apiVersion:this.version};}
- async getProfile(id:string):Promise<InstagramProfile>{const r=await this.request(id,'GET',{fields:'user_id,username,name,account_type,profile_picture_url'});const p=r.data?.[0]||r;return {...p,id:String(p.user_id||p.id||id)};}
+ async getCapabilities(){return {photos:true,reels:true,carousels:true,insights:true,resumableUpload:false,login:this.login,apiVersion:this.version};}
+ // The IG User node on graph.facebook.com has no account_type: it only exists for professional accounts.
+ async getProfile(id:string):Promise<InstagramProfile>{const r=await this.request(id,'GET',{fields:this.login==='unified'?'id,username,name,profile_picture_url':'user_id,username,name,account_type,profile_picture_url'});const p=r.data?.[0]||r;return {...p,id:String(p.user_id||p.id||id)};}
+ async assignedAccounts():Promise<{id:string;username?:string}[]>{if(this.login!=='unified')throw new InstagramError('CAPABILITY_UNSUPPORTED');const r=await this.request('me/assigned_instagram_accounts','GET',{fields:'id,username'});return (Array.isArray(r.data)?r.data:[]).map((a:any)=>({id:String(a.id),username:a.username}));}
  async getPermissions(_id:string):Promise<string[]>{throw new InstagramError('CAPABILITY_UNSUPPORTED');}
  async getLimits(id:string){return this.request(`${id}/content_publishing_limit`, 'GET',{fields:'quota_usage,config'});}
  async createContainer(id:string,params:ContainerParams):Promise<{id:string;uri?:string}>{if(params.upload_type)throw new InstagramError('RESUMABLE_REQUIRES_FACEBOOK_LOGIN');const {media_type,...rest}=params;return this.request(`${id}/media`,'POST',{...rest,...(media_type&&media_type!=='IMAGE'?{media_type}:{})});}

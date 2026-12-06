@@ -6,8 +6,7 @@ import {audit,publishingSettings} from './publication-db';
 import {approvalMatches,captionText,mayPublish,parsePublication} from './publication-contracts';
 import {prepareArtifacts,cleanupArtifacts} from './publication-artifacts';
 import {issueDelivery,revokeDeliveries} from './media-delivery';
-import {accountToken,getAccount,validateConnection} from './social-accounts';
-import {InstagramProvider} from './instagram';
+import {accountProvider,getAccount,validateConnection} from './social-accounts';
 import {storage,storageBase} from './storage';
 import {safeError} from './publication-service';
 import {assertResources} from './resources';
@@ -29,7 +28,7 @@ export async function runPublication(id:string,generation:number,deps:Publicatio
   if(!approvalMatches(approval,p.version,p.plan_hash)||approval.mode!==job.mode)throw new EngineError('APPROVAL_CONFLICT','Approved version/mode changed');
   const sent=(await db.query("SELECT * FROM publication_attempts WHERE publication_id=$1 AND operation='media_publish'",[id])).rows[0];
   if(sent){
-   if(sent.remote_id){const provider=deps.provider?await deps.provider(plan.accountId):new InstagramProvider(await accountToken(plan.accountId));await confirmPublished(id,sent.remote_id,provider,plan,deps);return;}
+   if(sent.remote_id){const provider=deps.provider?await deps.provider(plan.accountId):await accountProvider(plan.accountId);await confirmPublished(id,sent.remote_id,provider,plan,deps);return;}
    await unknown(id,'PUBLISH_REQUEST_ALREADY_RECORDED');return;
   }
   if(job.mode==='SUPERVISED'){
@@ -44,7 +43,7 @@ export async function runPublication(id:string,generation:number,deps:Publicatio
    await c.query("UPDATE publication_jobs SET status='RUNNING',attempts=attempts+1,updated_at=now()WHERE publication_id=$1",[id]);
    await c.query("UPDATE publication_plans SET status='PREPARING_MEDIA',updated_at=now()WHERE id=$1",[id]);await c.query('COMMIT');
   }catch(e){await c.query('ROLLBACK');throw e;}
-  const provider=deps.provider?await deps.provider(plan.accountId):job.mode==='SUPERVISED'?new InstagramProvider(await accountToken(plan.accountId)):null;
+  const provider=deps.provider?await deps.provider(plan.accountId):job.mode==='SUPERVISED'?await accountProvider(plan.accountId):null;
   if(job.mode==='SUPERVISED'){
    await(deps.connection||validateConnection)(plan.accountId);
    const account=deps.account?await deps.account(plan.accountId):await getAccount(plan.accountId);
@@ -142,7 +141,7 @@ export async function cleanupUnknownPublications(){
 export async function reconcileUnknown(id:string,deps:PublicationDependencies={}){
  const c=await db.connect();await c.query('SELECT pg_advisory_lock(hashtextextended($1,88322026))',[id]);try{
  const p=(await db.query('SELECT * FROM publication_plans WHERE id=$1',[id])).rows[0];if(!p||p.status!=='PUBLICATION_UNKNOWN')throw new EngineError('STATE_CONFLICT','Only ambiguous publication can be reconciled');
- const provider=deps.provider?await deps.provider(p.plan.accountId):new InstagramProvider(await accountToken(p.plan.accountId));
+ const provider=deps.provider?await deps.provider(p.plan.accountId):await accountProvider(p.plan.accountId);
  const sent=(await db.query("SELECT * FROM publication_attempts WHERE publication_id=$1 AND operation='media_publish'",[id])).rows[0];
  if(sent?.remote_id){await confirmPublished(id,sent.remote_id,provider,p.plan,deps);return {confirmed:true,remoteMediaId:sent.remote_id};}
  const container=(await db.query("SELECT * FROM publication_remote_containers WHERE publication_id=$1 AND slot='main'",[id])).rows[0];const remoteStatus=container?await provider.containerStatus(container.container_id):null;

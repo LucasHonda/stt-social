@@ -1,5 +1,11 @@
 # OAuth Instagram
 
+## Login unificado (`login:"unified"` em instagram.json)
+
+Autorização: `https://www.facebook.com/v26.0/dialog/oauth` com `client_id`, `config_id`, `redirect_uri`, `response_type=code`, `override_default_response_type=true` e `state`; sem `scope` (a configuração define as permissões). Troca server-side: `GET https://graph.facebook.com/v26.0/oauth/access_token` (client_id, client_secret, redirect_uri, code). Concessões e validade reais vêm de `GET /debug_token` com token de app; `is_valid` e `app_id` são conferidos, `expires_at=0` grava `token_expires_at` NULL (token de sistema sem validade). Conta: `GET /me/assigned_instagram_accounts`, exige exatamente uma. `settings.login="unified"` na conta seleciona `graph.facebook.com`; refresh retorna `TOKEN_REFRESH_UNSUPPORTED` (token que expira exige novo consentimento). State, cifragem, auditoria e desconexão são os mesmos descritos abaixo. Testes: `tests/publication-oauth-unified.cjs`.
+
+Fonte: [Instagram API with Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started), consultada em 06/12/2026.
+
 O backend inicia o fluxo autenticado; somente o callback OAuth é público. Redirect URI: `https://social.sttsoft.com.br/social/oauth/instagram/callback`. A API operacional permanece no loopback 3181; o gateway público dedicado usa loopback 3182. O Tunnel existente deve ser inspecionado antes de acrescentar somente esse hostname.
 
 O state aleatório tem 32 bytes, seu SHA-256 fica no PostgreSQL por dez minutos e só pode ser consumido uma vez. Ele vincula o callback à solicitação iniciada pela API interna; não há sessão de navegador adicional. Callback rejeita state ausente, divergente, expirado ou reutilizado, inclusive respostas de recusa. Nunca registrar query string, código, state, tokens ou corpo de troca em logs. Não confiar em username fornecido pelo cliente para identificar a conta.
