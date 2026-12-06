@@ -23,3 +23,11 @@ Seleção manual não executa curadoria nem gera legenda automaticamente. **Gera
 O painel interpreta o contrato plano da API e consulta `/status` a cada três segundos, sem repetir validações Meta. Exibe estados reais, erros e confirmação de publicação; bloqueia novo envio de publicação confirmada. Solicitação de envio não equivale a confirmação.
 
 Validação da correção: build backend/frontend no NAS, 117 testes backend aprovados/1 opcional ignorado, nove testes frontend aprovados. QA autenticada conferiu conta/formato/aprovação/status reais e bloqueio de reenvio; geração real pelo Claude retornou legenda de 213 caracteres no formulário, sem salvar ou publicar. Os 100 serviços anteriores mantiveram execução.
+
+## Legendas imersivas e nova tentativa
+
+A geração de legenda usa o idioma do projeto (padrão Português-Brasil), descrição breve que evoca a atmosfera da foto e fatos conhecidos, sem inventar lugares ou acontecimentos. A resposta contém descrição e hashtags juntas, com limite validado de 300 caracteres no total. O prompt operacional está em inglês, traduzido do texto solicitado pelo titular, e não autoriza publicar ou aprovar.
+
+**Gerar legenda com IA** pode reutilizar o resultado para os mesmos dados. **Nova tentativa** envia a legenda anterior como referência e um UUID de tentativa, solicita outra redação e produz uma identidade de inferência diferente. Repetir o mesmo pedido/UUID preserva a identidade para deduplicação do provider; não há loop automático para buscar outra resposta. A cota da assinatura é consumida em uma nova execução. O formulário continua exigindo revisão e salvamento explícito.
+
+Prova real no NAS: geração inicial e nova tentativa concluíram em dois jobs nativos distintos, com legendas diferentes (264 e 266 pontos de código Unicode), ambas com hashtags. Repetição do mesmo UUID reutilizou o resultado. A publicação anterior manteve status, versão e hash. Evidência operacional privada: `state/caption-v2-proof.json`. Teste focado do backend, typecheck, build frontend e nove testes frontend passaram.

@@ -1760,12 +1760,18 @@ function RunEditor(p: Shared & { id: string }) {
           <small>{caption.length} caracteres</small>
           {!caption.trim() && <p>Legenda vazia. A seleção manual não gera texto automaticamente.</p>}
           <Problem error={captionError} />
-          <button disabled={!editable || captionGenerating} onClick={async () => {
+          <div className="actions">
+          {[false, true].map((newTry) => <button key={String(newTry)} disabled={!editable || captionGenerating || (newTry && !caption.trim())} onClick={async () => {
             setCaptionGenerating(true); setCaptionError("");
-            try { const generated = await api("editorial/runs/" + p.id + "/generate-caption", "POST", {}); setCaption(generated.caption); }
+            try {
+              const generated = await api("editorial/runs/" + p.id + "/generate-caption", "POST", newTry ? {newTry:true,attemptId:crypto.randomUUID(),previousCaption:caption} : {});
+              setCaption(generated.caption);
+            }
             catch (e) { setCaptionError(e instanceof Error ? e.message : "Não foi possível gerar a legenda"); }
             finally { setCaptionGenerating(false); }
-          }}>{captionGenerating ? "Gerando legenda…" : "Gerar legenda com IA"}</button>
+          }}>{captionGenerating ? "Gerando legenda…" : newTry ? "Nova tentativa" : "Gerar legenda com IA"}</button>)}
+          </div>
+          <small>Legenda e hashtags: até 300 caracteres. Nova tentativa solicita outra geração e consome a cota do provider.</small>
           <small>Revise e salve a legenda antes de preparar o rascunho. Fotos são enquadradas sem bordas; confira o recorte no preview.</small>
 
           <button
