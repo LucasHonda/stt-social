@@ -6,13 +6,21 @@ test('unknown monetary values remain unknown instead of becoming zero',()=>{
   assert.notEqual(money(0),'â€”');
   assert.equal(money('0.0123'),money(0.0123));
 });
-
 import {publicationView} from '../lib/client.ts';
 test('publication preview maps flat API fields and follows durable job state',()=>{
- const preview={id:'p',version:2,planHash:'hash',status:'APPROVED',accountId:'ig-1',type:'PHOTO',caption:'Praça',media:[],approved:true};
- const view=publicationView(preview,{id:'p',version:2,status:'PUBLISHED',plan_hash:'hash',plan:{accountId:'ig-1',type:'PHOTO',caption:'Praça'},result:{remoteMediaId:'actual-id'}});
- assert.equal(view.plan.accountId,'ig-1');assert.equal(view.plan.caption,'Praça');assert.equal(view.status,'PUBLISHED');assert.equal(view.canPublish,false);
+ const preview={id:'p',version:2,planHash:'hash',status:'APPROVED',accountId:'ig-1',type:'PHOTO',caption:'PraÃ§a',media:[],approved:true};
+ const view=publicationView(preview,{id:'p',version:2,status:'PUBLISHED',plan_hash:'hash',plan:{accountId:'ig-1',type:'PHOTO',caption:'PraÃ§a'},result:{remoteMediaId:'actual-id'}});
+ assert.equal(view.plan.accountId,'ig-1');assert.equal(view.plan.caption,'PraÃ§a');assert.equal(view.status,'PUBLISHED');assert.equal(view.canPublish,false);
  assert.equal(publicationView(preview).canPublish,true);
  assert.equal(publicationView(preview,{id:'p',version:3,status:'DRAFT',plan_hash:'changed',plan:{accountId:'ig-1'}}).approved,false);
  assert.equal(publicationView(preview,{id:'another',status:'PUBLISHED'}).status,'APPROVED');
+});
+import {livePhotoChoices,replaceLivePhotoSelection} from '../lib/client.ts';
+test('Live Photo choice keeps one selected capture and leaves ordinary videos available',()=>{
+ const still={id:'photo',type:'IMAGE',metadata:{livePhoto:{contentIdentifier:'verified'}},live_photo_companions:[{id:'motion',type:'VIDEO',status:'READY'}]};
+ assert.deepEqual(livePhotoChoices(still).map(x=>x.id),['photo','motion']);
+ assert.deepEqual(livePhotoChoices({id:'ordinary',type:'VIDEO'}),[]);
+ assert.deepEqual(replaceLivePhotoSelection(['other','photo'],'photo','motion'),['other','motion']);
+ assert.deepEqual(replaceLivePhotoSelection(['other'],'photo','motion'),['other']);
+ assert.deepEqual(replaceLivePhotoSelection(['photo','motion'],'photo','motion'),['motion']);
 });

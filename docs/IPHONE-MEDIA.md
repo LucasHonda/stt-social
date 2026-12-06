@@ -40,3 +40,11 @@ A conexão autorizada nesta entrega encontrou 811 arquivos (~40 GB), dos quais 7
 Dezessete testes Python de armazenamento e dois de aliases passaram no NAS/Linux, incluindo bloqueio de escrita e confinamento de caminhos. Os testes Linux com symlinks e fsync de diretório não passam no Windows sem os recursos correspondentes; o ambiente de produção foi a referência para essa validação.
 
 Resultado da recuperação: os três HEIC em quarentena concluíram como REQUIRES_REVIEW, com thumbnail, dimensões, SHA-256 e identificador Apple; caches dos jobs e da prova real liberados. A descoberta das fontes concluiu na segunda passagem, com 728 registros: 686 da primeira pasta e 42 da segunda. Na conferência final havia um arquivo em importação e 727 aguardando a fila; isso não equivale a 728 previews concluídos. O navegador carregou um thumbnail recuperado de 240×320 pixels. Os 100 serviços anteriores foram preservados.
+
+## Live Photos agrupadas na biblioteca
+
+A biblioteca solicita `groupLivePhotos=true`: após os filtros e antes de contar/paginar, o backend oculta o MOV de um par confirmado quando a foto correspondente também está presente nos resultados. Ambos precisam ter identificação Apple e estar tecnicamente prontos/aguardando revisão. Isso preserva MOVs independentes e arquivos ainda não identificados. Filtros específicos, como Vídeos ou busca apenas pelo nome do MOV, continuam permitindo acessar o movimento diretamente.
+
+O cartão da foto oferece **Usar foto** e **Usar movimento**. Trocar a variante altera o preview, os dados exibidos e o ID selecionado; não seleciona os dois arquivos ao mesmo tempo. Os originais permanecem intactos. Outros consumidores do catálogo, incluindo criação de Reels, recebem os arquivos individuais por padrão. Cópias adicionais de fotografias não são apagadas ou fundidas.
+
+Validação: dez testes frontend aprovados; dez verificações PostgreSQL com fixtures transacionais e ROLLBACK para pares, isolamento, paginação e filtros; suíte backend com 119 aprovados e dois testes opcionais ignorados, zero falhas.

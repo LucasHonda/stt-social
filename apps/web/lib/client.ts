@@ -133,3 +133,14 @@ export function publicationView(preview: Row, current?: Row | null): Row {
   value.canPublish = value.approved && ['APPROVED','TEST_COMPLETED','SCHEDULED'].includes(value.status);
   return value;
 }
+
+export function livePhotoChoices(media: Row): Row[] {
+  if (!media.metadata?.livePhoto?.contentIdentifier) return [];
+  const members = [media, ...rows(media.live_photo_companions)];
+  const photo = members.find(m => m.type === "IMAGE" && ["READY","REQUIRES_REVIEW"].includes(m.status || "READY"));
+  const motion = members.find(m => m.type === "VIDEO" && ["READY","REQUIRES_REVIEW"].includes(m.status));
+  return photo && motion ? [photo, motion] : [];
+}
+export function replaceLivePhotoSelection(ids: string[], previous: string, next: string): string[] {
+  return [...new Set(ids.map(id => id === previous ? next : id))];
+}

@@ -9,6 +9,8 @@ import {
   label,
   money,
   publicationView,
+  livePhotoChoices,
+  replaceLivePhotoSelection,
   type Row,
 } from "../lib/client";
 import {
@@ -821,6 +823,7 @@ function Home(p: Shared & { navigate: (v: string) => void }) {
   );
 }
 function Library(p: Shared) {
+  const [variants, setVariants] = useState<Record<string, Row>>({});
   const [search, setSearch] = useState(""),
     [type, setType] = useState(""),
     [status, setStatus] = useState(""),
@@ -833,10 +836,12 @@ function Library(p: Shared) {
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setSelected([]);
+    setVariants({});
     setPreview(null);
     setOffset(0);
   }, [p.project]);
   const query = new URLSearchParams({
+    groupLivePhotos: "true",
     limit: "48",
     offset: String(offset),
     ...(p.project ? { projectId: p.project } : {}),
@@ -977,7 +982,7 @@ function Library(p: Shared) {
       <Problem error={error} />
       <div className="library-meta">
         <span>
-          {data?.total ?? media.length} arquivos {loading && " / Atualizando…"}
+          {data?.total ?? media.length} itens {loading && " / Atualizando…"}
         </span>
         <span>
           {selected.length
@@ -1034,12 +1039,12 @@ function Library(p: Shared) {
       )}
       {media.length ? (
         <div className="media-grid">
-          {media.map((m) => (
+          {media.map((base) => { const m = variants[base.id] || base; const choices = livePhotoChoices(base); return (
             <article
               className={
                 "media-card " + (selected.includes(m.id) ? "is-selected" : "")
               }
-              key={m.id}
+              key={base.id}
             >
               <div className="media-frame">
                 <MediaImage media={m} onClick={() => setPreview(m)} />
@@ -1079,6 +1084,16 @@ function Library(p: Shared) {
                   / {when(m.created_at)}
                 </small>
                 {m.metadata?.livePhoto?.contentIdentifier && <small>{m.type === "VIDEO" ? "Live Photo · movimento" : "Live Photo · foto"}{m.live_photo_companions?.length ? " · par identificado" : " · par ainda não catalogado"}</small>}
+                {choices.length === 2 && <div className="actions" aria-label={"Live Photo " + base.name}>
+                  {choices.map(choice => <button key={choice.id} aria-pressed={m.id === choice.id} onClick={() => void p.act(async () => {
+                    const next = choice.id === base.id ? base : await api("editorial/media/" + choice.id);
+                    if (next.id !== choice.id || next.project_id !== base.project_id) throw Error("Par de Live Photo indisponível");
+                    setVariants(current => ({...current,[base.id]:next}));
+                    setSelected(ids => replaceLivePhotoSelection(ids,m.id,next.id));
+                  }, choice.type === "VIDEO" ? "Movimento da Live Photo selecionado" : "Foto da Live Photo selecionada")}>
+                    {choice.type === "VIDEO" ? "Usar movimento" : "Usar foto"}
+                  </button>)}
+                </div>}
                 {m.tags?.length > 0 && (
                   <div className="tags">
                     {m.tags.slice(0, 3).map((t: string) => (
@@ -1088,7 +1103,7 @@ function Library(p: Shared) {
                 )}
               </div>
             </article>
-          ))}
+          ); })}
         </div>
       ) : (
         <Empty

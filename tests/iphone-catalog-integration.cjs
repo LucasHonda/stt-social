@@ -8,6 +8,13 @@ try{await client.query('BEGIN');await client.query('INSERT INTO editorial_projec
  const a=await getMedia(photo);assert.deepEqual(a.live_photo_companions.map(x=>x.id),[motion]);passed++;
  const b=await getMedia(motion);assert.deepEqual(b.live_photo_companions.map(x=>x.id),[photo]);passed++;
  const listed=await listMedia({projectId:p1});assert.equal(listed.items.length,4);assert.equal(listed.items.find(x=>x.id===photo).live_photo_companions[0].id,motion);passed++;
+ const grouped=await listMedia({projectId:p1,groupLivePhotos:true,limit:1});assert.equal(grouped.total,3);passed++;
+ const allGrouped=await listMedia({projectId:p1,groupLivePhotos:true});assert.ok(!allGrouped.items.some(x=>x.id===motion));assert.ok(allGrouped.items.some(x=>x.id===photo));passed++;
+ const videos=await listMedia({projectId:p1,groupLivePhotos:true,type:'VIDEO'});assert.equal(videos.total,3);assert.ok(videos.items.some(x=>x.id===motion));passed++;
+ const searched=await listMedia({projectId:p1,groupLivePhotos:true,q:'different-name'});assert.equal(searched.total,1);assert.equal(searched.items[0].id,motion);passed++;
+ await client.query('UPDATE editorial_media SET status=$2 WHERE id=$1',[photo,'QUARANTINED']);
+ const unavailableStill=await listMedia({projectId:p1,groupLivePhotos:true});assert.equal(unavailableStill.total,4);assert.ok(unavailableStill.items.some(x=>x.id===motion));passed++;
+ await client.query('UPDATE editorial_media SET status=$2 WHERE id=$1',[photo,'READY']);
  const unpaired=await getMedia(rows[2].id);assert.deepEqual(unpaired.live_photo_companions,[]);passed++;
  const cross=await getMedia(rows[4].id);assert.deepEqual(cross.live_photo_companions,[]);passed++;
 }finally{db.query=original;await client.query('ROLLBACK');client.release();await db.end();}
