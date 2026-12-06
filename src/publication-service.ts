@@ -6,9 +6,8 @@ import {audit,publishingSettings} from './publication-db';
 import {enqueuePublication} from './publication-queue';
 import {describeArtifacts,cleanupArtifacts} from './publication-artifacts';
 import {revokeDeliveries} from './media-delivery';
-import {InstagramProvider} from './instagram';
 import {instagramConfig} from './instagram';
-import {accountToken,getAccount,validateConnection,listAccounts} from './social-accounts';
+import {accountProvider,getAccount,validateConnection,listAccounts} from './social-accounts';
 
 const editable=['DRAFT','AWAITING_APPROVAL','APPROVED','VALIDATION_FAILED','REJECTED','TEST_COMPLETED'];
 const mutable=['DRAFT','AWAITING_APPROVAL','APPROVED','VALIDATION_FAILED','REJECTED','TEST_COMPLETED','SCHEDULED'];
@@ -86,14 +85,14 @@ export class PublicationService{
   if(body.accountId){const account=await validateConnection(body.accountId);if(account.status!=='CONNECTED')throw new EngineError('ACCOUNT_UNAVAILABLE','Validated connected account required');await db.query('UPDATE social_accounts SET publishing_enabled=true WHERE id=$1 AND status=\'CONNECTED\'',[body.accountId]);}
   else {if(!['TEST','SUPERVISED'].includes(body.mode))throw new EngineError('INVALID_REQUEST','mode TEST or SUPERVISED required');await db.query("UPDATE publication_settings SET value=$1,updated_at=now()WHERE id='global'",[{mode:body.mode,enabled:body.mode==='SUPERVISED'}]);}
   await audit(null,'PUBLISHING_SETTINGS_CHANGED',{scope:body.accountId||'global',mode:body.mode??null});return this.settings();}
- async provider(accountId:string){return new InstagramProvider(await accountToken(accountId));}
+ async provider(accountId:string){return accountProvider(accountId);}
  async insights(id:string){const p=await this.get(id);if(p.status!=='PUBLISHED'||!p.result?.remoteMediaId)throw new EngineError('CAPABILITY_UNSUPPORTED','Insights require confirmed published content');const data=await(await this.provider(p.plan.accountId)).getInsights(p.result.remoteMediaId,p.plan.type);await db.query('INSERT INTO publication_insights(publication_id,snapshot)VALUES($1,$2)',[id,data]);await audit(id,'INSIGHTS_SNAPSHOT');return data;}
  async health(){const s=await this.settings(),accounts=await listAccounts(),counts=(await db.query(`SELECT count(*)FILTER(WHERE status='SCHEDULED')::int scheduled,count(*)FILTER(WHERE status IN('PREPARING_MEDIA','CREATING_CONTAINER','PROCESSING','READY_TO_PUBLISH','PUBLISHING'))::int running,count(*)FILTER(WHERE status='FAILED')::int failed,count(*)FILTER(WHERE status='PUBLICATION_UNKNOWN')::int unknown FROM publication_plans`)).rows[0];const delivery=(await db.query('SELECT count(*)::int n FROM media_delivery_tokens WHERE revoked=false AND expires_at>now()')).rows[0];
   const runtime=(await db.query("SELECT name,value,updated_at FROM media_runtime WHERE name IN('publication-worker','publication-public','publication-public-origin')")).rows;
   const alive=(name:string)=>runtime.some(r=>r.name===name&&Date.now()-new Date(r.updated_at).getTime()<30000);
   const origin=runtime.find(r=>r.name==='publication-public-origin');const publiclyValidated=origin?.value?.reachable===true&&Date.now()-new Date(origin.updated_at).getTime()<3600_000;
   let configured=false;try{await instagramConfig();configured=true;}catch{}
-  return {publication:{provider:'instagram',configured,operational:alive('publication-worker'),mode:s.mode,publishingEnabled:s.enabled,connectedAccounts:Array.isArray(accounts)?accounts.filter((a:any)=>a.status==='CONNECTED'&&new Date(a.token_expires_at).getTime()>Date.now()).length:0,permissionsLiveVerified:false,realPublicationValidated:await db.query('SELECT 1 FROM published_content LIMIT 1').then(r=>Boolean(r.rowCount)),...counts},mediaDelivery:{activeTokens:delivery.n,available:alive('publication-public')&&publiclyValidated,localAvailable:alive('publication-public'),publicReachabilityValidated:publiclyValidated}};
+  return {publication:{provider:'instagram',configured,operational:alive('publication-worker'),mode:s.mode,publishingEnabled:s.enabled,connectedAccounts:Array.isArray(accounts)?accounts.filter((a:any)=>a.status==='CONNECTED'&&(a.token_expires_at===null&&a.settings?.login==='unified'||new Date(a.token_expires_at).getTime()>Date.now())).length:0,permissionsLiveVerified:false,realPublicationValidated:await db.query('SELECT 1 FROM published_content LIMIT 1').then(r=>Boolean(r.rowCount)),...counts},mediaDelivery:{activeTokens:delivery.n,available:alive('publication-public')&&publiclyValidated,localAvailable:alive('publication-public'),publicReachabilityValidated:publiclyValidated}};
  }
 }
 export function safeError(e:unknown){return{code:e instanceof EngineError?e.code:typeof(e as any)?.code==='string'?(e as any).code:'PUBLICATION_ERROR',message:e instanceof EngineError?e.message:'Publication operation failed; inspect safe audit records'};}

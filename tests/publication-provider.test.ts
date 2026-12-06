@@ -81,3 +81,13 @@ test('disconnect wins deferred refresh and validation success/failure without re
   await started;await accounts.disconnectAccount('fixture');release();assert.equal((await pending).code,'ACCOUNT_STATE_CHANGED');assert.equal(row.status,'DISCONNECTED');assert.equal(row.token_ciphertext,null);assert.equal(row.publishing_enabled,false);await assert.rejects(()=>accounts.accountToken('fixture'),/ACCOUNT_UNAVAILABLE/);
  }}finally{db.query=originalQuery;global.fetch=originalFetch;if(originalKey===undefined)delete process.env.SOCIAL_ENCRYPTION_KEY_FILE;else process.env.SOCIAL_ENCRYPTION_KEY_FILE=originalKey;await fs.rm(directory,{recursive:true,force:true});}
 });
+test('unified login uses graph.facebook.com, professional-only profile fields and assigned accounts',async()=>{
+ const seen:string[]=[];const p=new RealInstagramProvider('mock-suat',async(input,options)=>{const url=new URL(String(input));seen.push(url.pathname);assert.equal(url.origin,'https://graph.facebook.com');assert.ok(!url.toString().includes('mock-suat'));assert.equal((options?.headers as any).Authorization,'Bearer mock-suat');
+  if(url.pathname==='/v26.0/me/assigned_instagram_accounts'){assert.equal(url.searchParams.get('fields'),'id,username');return Response.json({data:[{id:'17841',username:'mock'}]});}
+  assert.equal(url.searchParams.get('fields'),'id,username,name,profile_picture_url');return Response.json({id:'17841',username:'mock'});},'v26.0',circuitStore(),'unified');
+ assert.deepEqual(await p.assignedAccounts(),[{id:'17841',username:'mock'}]);assert.equal((await p.getProfile('17841')).id,'17841');assert.equal((await p.getCapabilities()).login,'unified');assert.deepEqual(seen,['/v26.0/me/assigned_instagram_accounts','/v26.0/17841']);
+ await assert.rejects(()=>new InstagramProvider('secret',async()=>Response.json({})).assignedAccounts(),/CAPABILITY_UNSUPPORTED/);
+});
+test('publish permission accepted from either login, never from basic scopes alone',async()=>{
+ const {canPublish}=await import('../src/instagram');assert.equal(canPublish(['instagram_business_content_publish']),true);assert.equal(canPublish(['instagram_basic','instagram_content_publish']),true);assert.equal(canPublish(['instagram_basic']),false);assert.equal(canPublish(null),false);
+});

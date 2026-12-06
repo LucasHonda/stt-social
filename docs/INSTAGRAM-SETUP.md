@@ -1,5 +1,19 @@
 # Configuração humana do Instagram
 
+## Atualização 06/12/2026: login unificado (fluxo atual)
+
+O painel Meta informa que "API setup with Instagram login" não está disponível para apps novos. O fluxo vigente é **Instagram API com login unificado** (Facebook Login for Business + token de usuário do sistema, SUAT). Exige **portfólio empresarial** (gratuito, sem CNPJ/verificação para conta própria) e **não** exige Página do Facebook. Os passos abaixo desta seção descrevem o fluxo Instagram Login, mantido no código para apps antigos (`login` ausente em `instagram.json`).
+
+1. Conta Instagram profissional (Business/Creator) e pública.
+2. Meus apps → Criar app → caso de uso **Gerenciar mensagens e conteúdo no Instagram**.
+3. Casos de uso → Personalizar → **Configuração da API com login unificado** → vincular portfólio empresarial.
+4. **Criar nova configuração**: variação Geral, token SUAT, ativo = sua conta Instagram. Permissões mínimas `instagram_basic`, `instagram_content_publish`; métricas `instagram_manage_insights`. Anotar a Identificação da configuração (`config_id`).
+5. Mesma tela, URL de redirecionamento: `https://social.sttsoft.com.br/social/oauth/instagram/callback`.
+6. No NAS: `bash scripts/instagram-setup.sh --configure` pede ID do app Meta e Chave secreta (Configurações do app → Básico) e o `config_id`; grava `login:"unified"` e recria somente `publication-public`.
+7. `./scripts/stt-social instagram connect`, abrir a URL `facebook.com/.../dialog/oauth` retornada, escolher a conta. Depois `instagram accounts` / `instagram validate --account ACCOUNT`.
+
+Exatamente uma conta Instagram deve estar atribuída à configuração; mais de uma retorna `ACCOUNT_SELECTION_REQUIRED`. Publicação continua em TEST e desabilitada.
+
 Guia consultado em 05/12/2026. Conta conectada, concessões e publicações reais só estão comprovadas quando registradas no relatório de execução. Este guia não afirma que esses passos ocorreram.
 
 O assistente interativo usa a skill wizard. No NAS: `cd /data/apps/stt-social && bash scripts/instagram-setup.sh --guide`. Para gravar credenciais: `bash scripts/instagram-setup.sh --configure`. O guia não publica, não altera o Tunnel, não habilita o kill switch e não envia App Review.

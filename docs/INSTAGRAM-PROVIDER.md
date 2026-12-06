@@ -1,5 +1,9 @@
 # Instagram Provider
 
+## Atualização 06/12/2026
+
+Apps novos não recebem mais Instagram Login; o provider suporta os dois modos. Com `login:"unified"`, host `graph.facebook.com`, permissões `instagram_basic` + `instagram_content_publish` (insights: `instagram_manage_insights`), perfil via campos `id,username,name,profile_picture_url` (o nó IG User não expõe `account_type`; ele só existe para contas profissionais, gravado como `PROFESSIONAL`). Endpoints de publicação (`/media`, `/media_publish`, status, `content_publishing_limit`) são os mesmos. A política editorial aceita permissão de publicação de qualquer dos dois modos. Upload resumível continua não implementado; mídia segue por URL temporária do gateway.
+
 Pesquisa oficial consultada em 05/12/2026. Decisão: Instagram API with Instagram Login, host `graph.instagram.com`, Business Login for Instagram e token Instagram User. Atende fotografias, Reels, carrosséis e insights de contas profissionais Business/Creator sem Página Facebook. A escolha atende à preferência do projeto.
 
 | Fluxo | Dependências e decisão |
