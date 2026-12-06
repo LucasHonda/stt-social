@@ -88,6 +88,17 @@ class Toolkit:
         self.minimum = int(os.environ.get('STT_MIN_FREE_BYTES', self.cfg['minimumFreeBytes']))
         self.root = self.cfg['remote'] + ':' + self.cfg['remoteRoot']
         self.receipts = self.base / 'config/receipts.json'
+        mount_file = self.base / 'config/source-mounts.json'
+        if mount_file.is_symlink():
+            raise StorageError('Invalid source mounts configuration', 2)
+        self.source_mounts = json.loads(mount_file.read_text(encoding='utf-8')) if mount_file.exists() else {}
+        if not isinstance(self.source_mounts, dict):
+            raise StorageError('Invalid source mounts configuration', 2)
+        for alias, target in self.source_mounts.items():
+            if not isinstance(alias, str) or not isinstance(target, str) or not alias.startswith('library/external/') or len(alias.split('/')) != 3 or ':' in target:
+                raise StorageError('Invalid source mounts configuration', 2)
+            safe_relative(alias)
+            safe_relative(target)
 
     def log(self, operation, **values):
         row = json.dumps(dict(time=now(), operation=operation, **values), ensure_ascii=False)
@@ -123,8 +134,15 @@ class Toolkit:
                 raise StorageError('Rclone operation failed (exit %s)' % code, 3 if code in (3,4) else 5)
             time.sleep(3.1 * (2 ** attempt))
 
-    def remote(self, relative):
-        return self.root + '/' + safe_relative(relative)
+    def remote(self, relative, write=False):
+        relative = safe_relative(relative)
+        for alias, target in getattr(self, 'source_mounts', {}).items():
+            if relative == alias or relative.startswith(alias + '/'):
+                if write:
+                    raise StorageError('External source is read-only', 2)
+                suffix = relative[len(alias):]
+                return self.cfg['remote'] + ':' + target + suffix
+        return self.root + '/' + relative
 
     def usage(self):
         return sum(p.stat().st_size for p in self.cache.rglob('*') if p.is_file() and not p.is_symlink())
@@ -178,6 +196,7 @@ class Toolkit:
         atomic_json(self.receipts, records)
 
     def upload(self, source, relative):
+        self.remote(relative, write=True)
         local = cache_path(self.cache, source)
         if not local.is_file():
             raise StorageError('Local file not found', 3)

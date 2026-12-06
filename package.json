@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test dist/tests/media-*.test.js dist/tests/timeline-*.test.js dist/tests/engine-*.test.js dist/tests/publication-*.test.js dist/tests/editorial-*.test.js dist/tests/claude-*.test.js",
+    "test": "npm run build && node --test dist/tests/iphone-*.test.js dist/tests/media-*.test.js dist/tests/timeline-*.test.js dist/tests/engine-*.test.js dist/tests/publication-*.test.js dist/tests/editorial-*.test.js dist/tests/claude-*.test.js",
     "api": "node dist/src/api.js",
     "worker": "node dist/src/worker.js"
   },

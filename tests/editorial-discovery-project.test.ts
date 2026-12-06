@@ -2,7 +2,7 @@ import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {db} from '../src/db';
-import {createDiscovery,editorialQueue} from '../src/editorial-queue';
+import {createDiscovery,editorialQueue,enqueueCatalog} from '../src/editorial-queue';
 import {queue} from '../src/queue';
 import {publicationQueue} from '../src/publication-queue';
 void editorialQueue.close();void queue.close();void publicationQueue.close();after(()=>db.end());
@@ -30,4 +30,11 @@ test('durable manual discovery accepts retrospective imports and preserves archi
   status='ARCHIVED';await assert.rejects(()=>createDiscovery('past-trip',['library/old-trip.mp4'],true,id),/PROJECT_NOT_FOUND/);
   assert.equal(inserted,1);assert.equal(enqueued,1);
  }finally{db.query=oldQuery;editorialQueue.getJob=oldGet;editorialQueue.add=oldAdd;}
+});
+
+test('technical-only catalog jobs persist the no-AI choice in the queue',async()=>{
+ const oldGet=editorialQueue.getJob,oldAdd=editorialQueue.add;
+ (editorialQueue as any).getJob=async()=>null;
+ (editorialQueue as any).add=async(name:string,data:any)=>{assert.equal(name,'catalog');assert.deepEqual(data,{id:'fixture',force:false,analyze:false});return{};};
+ try{await enqueueCatalog('fixture',false,false);}finally{editorialQueue.getJob=oldGet;editorialQueue.add=oldAdd;}
 });

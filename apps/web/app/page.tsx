@@ -1078,6 +1078,7 @@ function Library(p: Shared) {
                     : m.type}{" "}
                   / {when(m.created_at)}
                 </small>
+                {m.metadata?.livePhoto?.contentIdentifier && <small>{m.type === "VIDEO" ? "Live Photo · movimento" : "Live Photo · foto"}{m.live_photo_companions?.length ? " · par identificado" : " · par ainda não catalogado"}</small>}
                 {m.tags?.length > 0 && (
                   <div className="tags">
                     {m.tags.slice(0, 3).map((t: string) => (

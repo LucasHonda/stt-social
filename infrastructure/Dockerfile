@@ -7,6 +7,9 @@ COPY src ./src
 COPY tests/*.test.ts ./tests/
 RUN npm run build && npm prune --omit=dev
 FROM stt-social-runtime:phase1-shaders
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libheif-examples heif-thumbnailer libheif-plugin-libde265 libimage-exiftool-perl && rm -rf /var/lib/apt/lists/*
+USER 1000:1000
 WORKDIR /app
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/node_modules ./node_modules

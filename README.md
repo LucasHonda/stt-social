@@ -210,3 +210,5 @@ Evidência disponível em 2026-12-06: cinco imagens sintéticas de círculos col
 Credenciais de operador são fornecidas privadamente; não fazem parte deste README. Consulte os relatórios de entrega para resultados posteriores e mantenha revisão humana antes de publicação.
 
 Estado final verificado em 06/12/2026: provider global `claude_code` autenticado com Pro e disponível, sem API paga configurada; publicação TEST/desativada e autonomia desativada. Meta adiado pelo titular. Evidências e pendências em [RELATORIO-FASE-FINAL.md](RELATORIO-FASE-FINAL.md).
+
+HEIC/HEIF do iPhone: normalização temporária via libheif para catálogo, preview e render, mantendo originais no MEGA. Live Photos são identificadas por metadados Apple e seus pares foto/MOV permanecem preservados. Veja [IPHONE-MEDIA](docs/IPHONE-MEDIA.md).
