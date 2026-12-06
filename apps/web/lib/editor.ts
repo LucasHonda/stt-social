@@ -23,7 +23,7 @@ const clipDuration = (clip: EditorClip) =>
   (clip.end - clip.start) / (clip.speed ?? 1);
 export function eligibleMedia(type: string, media: EditorMedia) {
   if (media.deleted_at || media.status === "QUARANTINED") return false;
-  if (type !== "REEL") return media.type === "IMAGE";
+  if (type !== "REEL") return media.type === "IMAGE" && /^[a-f0-9]{64}$/i.test(media.sha256 || "") && ["READY","REQUIRES_REVIEW"].includes(media.status || "");
   const duration = Number(media.metadata?.duration);
   return (
     media.type === "VIDEO" &&

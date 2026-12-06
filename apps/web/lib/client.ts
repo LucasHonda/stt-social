@@ -144,3 +144,10 @@ export function livePhotoChoices(media: Row): Row[] {
 export function replaceLivePhotoSelection(ids: string[], previous: string, next: string): string[] {
   return [...new Set(ids.map(id => id === previous ? next : id))];
 }
+
+export function mediaWorkflow(media: Row) {
+ const visual = Boolean(media.thumbnail_remote || media.assets?.thumbnailBase64);
+ const preview = media.status === 'QUARANTINED' ? 'Arquivo em quarentena' : media.status === 'FAILED' ? 'Falha no processamento' : visual ? 'Preview pronto' : media.status === 'IMPORTING' ? 'Baixando original' : ['INSPECTING','ANALYZING'].includes(media.status) ? 'Gerando preview' : 'Na fila de preview';
+ const ai = media.status === 'ANALYZING' ? 'Analisando com IA' : media.metadata?.analysisStatus === 'COMPLETE' ? 'IA concluída' : media.metadata?.analysisStatus === 'AI_FAILED' ? 'Falha na análise de IA' : 'IA não realizada';
+ return {preview,ai};
+}

@@ -9,6 +9,7 @@ import {
   label,
   money,
   publicationView,
+  mediaWorkflow,
   livePhotoChoices,
   replaceLivePhotoSelection,
   type Row,
@@ -234,7 +235,9 @@ function Heading({
   );
 }
 function MediaImage({ media, onClick }: { media: Row; onClick?: () => void }) {
-  const visual = Boolean(
+  const [imageFailed,setImageFailed]=useState(false);
+  useEffect(()=>setImageFailed(false),[media.id,media.thumbnail_remote,media.updated_at]);
+  const visual = !imageFailed && Boolean(
     media.thumbnail_remote ||
     media.preview_remote ||
     media.assets?.thumbnail ||
@@ -252,7 +255,7 @@ function MediaImage({ media, onClick }: { media: Row; onClick?: () => void }) {
           alt={media.name}
           loading="lazy"
           onError={(e) => {
-            e.currentTarget.style.display = "none";
+            setImageFailed(true);
           }}
         />
       ) : (
@@ -265,7 +268,7 @@ function MediaImage({ media, onClick }: { media: Row; onClick?: () => void }) {
             }
             size={32}
           />
-          <span>Preview pendente</span>
+          <span>{imageFailed ? "Falha ao carregar preview" : mediaWorkflow(media).preview}</span>
         </div>
       )}
       {String(media.type).toLowerCase().includes("video") && (
@@ -822,7 +825,13 @@ function Home(p: Shared & { navigate: (v: string) => void }) {
     </>
   );
 }
+function CatalogProgress({project,refresh}:{project:string;refresh:number}) {
+ const {data,error}=useData("editorial/catalog/progress?"+new URLSearchParams(project?{projectId:project}:{}),refresh,10000);
+ if(!data)return <p className="catalog-progress" role="status">{error ? "Não foi possível atualizar o progresso do catálogo." : "Carregando progresso do catálogo…"}</p>;
+ return <section className="catalog-progress" aria-label="Progresso do catálogo"><div><strong>{data.previewReady} de {data.total} previews prontos</strong><span>{data.queued} na fila · {data.processing} em processamento{data.failed ? ` · ${data.failed} com erro` : ''}</span></div><progress aria-label="Previews técnicos prontos" value={data.previewReady} max={Math.max(1,data.total)} /><p>{data.aiComplete} arquivos com análise de IA concluída. Preview técnico e análise de IA são etapas separadas. Atualização automática a cada 10 segundos.</p></section>;
+}
 function Library(p: Shared) {
+  const [readyOnly,setReadyOnly]=useState(false);
   const [variants, setVariants] = useState<Record<string, Row>>({});
   const [search, setSearch] = useState(""),
     [type, setType] = useState(""),
@@ -841,6 +850,7 @@ function Library(p: Shared) {
     setOffset(0);
   }, [p.project]);
   const query = new URLSearchParams({
+    readyOnly:String(readyOnly),
     groupLivePhotos: "true",
     limit: "48",
     offset: String(offset),
@@ -854,6 +864,7 @@ function Library(p: Shared) {
   const { data, error, loading } = useData(
     "editorial/media?" + query,
     p.refresh,
+    10000,
   );
   let media = rows(data);
   if (sort === "name")
@@ -979,6 +990,8 @@ function Library(p: Shared) {
           <option value="name">Nome</option>
         </select>
       </div>
+      <CatalogProgress project={p.project} refresh={p.refresh} />
+      <button className="preview-filter" aria-pressed={readyOnly} onClick={()=>{setReadyOnly(v=>!v);setOffset(0);setStatus("");}}>{readyOnly ? "Mostrar toda a fila" : "Mostrar previews prontos"}</button>
       <Problem error={error} />
       <div className="library-meta">
         <span>
@@ -1094,6 +1107,7 @@ function Library(p: Shared) {
                     {choice.type === "VIDEO" ? "Usar movimento" : "Usar foto"}
                   </button>)}
                 </div>}
+                <div className="media-workflow"><span>{mediaWorkflow(m).preview}</span><span>{mediaWorkflow(m).ai}</span></div>
                 {m.tags?.length > 0 && (
                   <div className="tags">
                     {m.tags.slice(0, 3).map((t: string) => (
@@ -1151,7 +1165,7 @@ function MediaPreview({
   act: Act;
   refresh: number;
 }) {
-  const { data, error } = useData("editorial/media/" + media.id, refresh),
+  const { data, error } = useData("editorial/media/" + media.id, refresh, 10000),
     { data: similar } = useData(
       "editorial/media/" + media.id + "/similar",
       refresh,
@@ -1212,12 +1226,13 @@ function MediaPreview({
                 title="Preview ainda não disponível"
                 icon={video ? "film" : "image"}
               >
-                O arquivo precisa ser processado antes da visualização.
+                {mediaWorkflow(m).preview}. O preview é gerado no NAS e não depende da análise por IA.
               </Empty>
             )}
           </div>
           <aside className="inspector">
             <Status value={m.status} />
+            <p>{mediaWorkflow(m).preview} · {mediaWorkflow(m).ai}</p>
             <Problem error={error} />
             <Field label="Nome">
               <input value={name} onChange={(e) => setName(e.target.value)} />
@@ -1290,6 +1305,9 @@ function MediaPreview({
   );
 }
 function Create(p: Shared) {
+  const [sourceSearch, setSourceSearch] = useState("");
+  const [sourceOffset, setSourceOffset] = useState(0);
+  const [readyOnly, setReadyOnly] = useState(true);
   const [type, setType] = useState("REEL"),
     [goal, setGoal] = useState(""),
     [instructions, setInstructions] = useState(""),
@@ -1298,12 +1316,14 @@ function Create(p: Shared) {
     [automatic, setAutomatic] = useState(false),
     [selected, setSelected] = useState<string[]>([]);
   useEffect(() => setSelected([]), [p.project, type]);
+  useEffect(() => setSourceOffset(0), [p.project,type,sourceSearch,readyOnly]);
   const { data, error } = useData(
     "editorial/media?" +
-      new URLSearchParams({ projectId: p.project, limit: "100" }),
+      new URLSearchParams({ projectId: p.project, limit: "12", offset:String(sourceOffset), type:type === "REEL" ? "VIDEO" : "IMAGE", readyOnly:String(readyOnly), ...(type !== "REEL" ? {groupLivePhotos:"true"} : {}), ...(sourceSearch ? {search:sourceSearch} : {}) }),
     p.refresh,
+    10000,
   );
-  const media = rows(data).filter((m) => eligibleMedia(type, m as EditorMedia));
+  const media = rows(data);
   return (
     <>
       <Heading
@@ -1440,6 +1460,12 @@ function Create(p: Shared) {
             <h2>Mídias do projeto</h2>
             <span>{selected.length} selecionadas</span>
           </div>
+          <CatalogProgress project={p.project} refresh={p.refresh} />
+          <div className="source-controls">
+            <input aria-label="Buscar mídias para criação" placeholder="Buscar por nome…" value={sourceSearch} onChange={e=>setSourceSearch(e.target.value)} />
+            <select aria-label="Disponibilidade das mídias" value={String(readyOnly)} onChange={e=>setReadyOnly(e.target.value==='true')}><option value="true">Prontas para usar</option><option value="false">Todas, incluindo a fila</option></select>
+          </div>
+          <p className="source-help">Selecione as imagens pelos cartões. Itens sem preview técnico ficam indisponíveis até o processamento terminar.</p>
           <Problem error={error} />
           {media.length ? (
             <div className="source-grid">
@@ -1450,7 +1476,8 @@ function Create(p: Shared) {
                   className={
                     "source-tile " + (selected.includes(m.id) ? "selected" : "")
                   }
-                  disabled={automatic}
+                  disabled={automatic || !eligibleMedia(type,m as EditorMedia)}
+                  aria-pressed={selected.includes(m.id)}
                   onClick={() =>
                     setSelected((s) =>
                       s.includes(m.id)
@@ -1459,19 +1486,10 @@ function Create(p: Shared) {
                     )
                   }
                 >
-                  {m.thumbnail_remote || m.assets?.thumbnailBase64 ? (
-                    <img
-                      src={"/api/editorial/media/" + m.id + "/thumbnail"}
-                      alt=""
-                      loading="lazy"
-                    />
-                  ) : (
-                    <Icon
-                      name={m.type === "VIDEO" ? "film" : "image"}
-                      size={28}
-                    />
-                  )}
-                  <span>{m.name}</span>
+                  <span className="source-visual">
+                    {m.thumbnail_remote || m.assets?.thumbnailBase64 ? <img src={"/api/editorial/media/"+m.id+"/thumbnail"} alt="" loading="lazy" /> : <span className="source-empty"><Icon name={m.type === "VIDEO" ? "film" : "image"} size={28} /><span>{mediaWorkflow(m).preview}</span></span>}
+                  </span>
+                  <span className="source-details"><strong title={m.name}>{m.name}</strong><span>{mediaWorkflow(m).preview}</span><span>{mediaWorkflow(m).ai}</span></span>
                   {selected.includes(m.id) && (
                     <span className="source-check">
                       <Icon name="check" size={14} />
@@ -1481,10 +1499,11 @@ function Create(p: Shared) {
               ))}
             </div>
           ) : (
-            <Empty title="O projeto está sem mídias">
-              Adicione fotos e vídeos na biblioteca.
+            <Empty title={readyOnly ? "Nenhuma mídia pronta nesta seleção" : "Nenhuma mídia encontrada"}>
+              {readyOnly ? "Os arquivos podem estar na fila de preview. Escolha Todas, incluindo a fila, para acompanhar." : "Ajuste a busca ou importe arquivos na biblioteca."}
             </Empty>
           )}
+          <div className="pagination"><button disabled={sourceOffset===0} onClick={()=>setSourceOffset(v=>Math.max(0,v-12))}>Anterior</button><span>Página {Math.floor(sourceOffset/12)+1} · {data?.total ?? 0} itens</span><button disabled={sourceOffset+12>=(data?.total??0)} onClick={()=>setSourceOffset(v=>v+12)}>Próxima</button></div>
         </section>
       </div>
     </>

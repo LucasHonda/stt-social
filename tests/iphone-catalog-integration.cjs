@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const{db}=require('/app/dist/src/db'),{getMedia,listMedia}=require('/app/dist/src/editorial-catalog');
+const{db}=require('/app/dist/src/db'),{getMedia,listMedia,catalogProgress}=require('/app/dist/src/editorial-catalog');
 (async()=>{const client=await db.connect(),original=db.query,p1='iphone-test-'+randomUUID(),p2='iphone-test-'+randomUUID(),identifier=randomUUID();let passed=0;
 try{await client.query('BEGIN');await client.query('INSERT INTO editorial_projects(id,name)VALUES($1,$2),($3,$2)',[p1,'Transactional iPhone fixture',p2]);
  const photo=randomUUID(),motion=randomUUID(),rows=[{id:photo,project:p1,type:'IMAGE',name:'photo.heic',identifier},{id:motion,project:p1,type:'VIDEO',name:'different-name.mov',identifier},{id:randomUUID(),project:p1,type:'VIDEO',name:'photo.mov',identifier:null},{id:randomUUID(),project:p1,type:'VIDEO',name:'other.mov',identifier:randomUUID()},{id:randomUUID(),project:p2,type:'VIDEO',name:'cross-project.mov',identifier}];
@@ -15,6 +15,9 @@ try{await client.query('BEGIN');await client.query('INSERT INTO editorial_projec
  await client.query('UPDATE editorial_media SET status=$2 WHERE id=$1',[photo,'QUARANTINED']);
  const unavailableStill=await listMedia({projectId:p1,groupLivePhotos:true});assert.equal(unavailableStill.total,4);assert.ok(unavailableStill.items.some(x=>x.id===motion));passed++;
  await client.query('UPDATE editorial_media SET status=$2 WHERE id=$1',[photo,'READY']);
+ await client.query('UPDATE editorial_media SET status=$2 WHERE id=$1',[rows[2].id,'DISCOVERED']);
+ const readyOnly=await listMedia({projectId:p1,readyOnly:true});assert.equal(readyOnly.total,3);passed++;
+ const progress=await catalogProgress(p1);assert.equal(progress.total,4);assert.equal(progress.queued,1);assert.equal(progress.previewReady,0);assert.equal(progress.aiComplete,0);passed++;
  const unpaired=await getMedia(rows[2].id);assert.deepEqual(unpaired.live_photo_companions,[]);passed++;
  const cross=await getMedia(rows[4].id);assert.deepEqual(cross.live_photo_companions,[]);passed++;
 }finally{db.query=original;await client.query('ROLLBACK');client.release();await db.end();}

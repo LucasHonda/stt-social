@@ -24,3 +24,15 @@ test('Live Photo choice keeps one selected capture and leaves ordinary videos av
  assert.deepEqual(replaceLivePhotoSelection(['other'],'photo','motion'),['other']);
  assert.deepEqual(replaceLivePhotoSelection(['photo','motion'],'photo','motion'),['motion']);
 });
+
+import {mediaWorkflow} from '../lib/client.ts';
+test('preview queue and visual AI status remain independent and honest',()=>{
+ assert.equal(mediaWorkflow({status:'DISCOVERED'}).preview,'Na fila de preview');
+ assert.equal(mediaWorkflow({status:'IMPORTING'}).preview,'Baixando original');
+ assert.equal(mediaWorkflow({status:'INSPECTING'}).preview,'Gerando preview');
+ const ready=mediaWorkflow({status:'REQUIRES_REVIEW',thumbnail_remote:'derived.jpg',metadata:{analysisStatus:'PENDING_AI'}});
+ assert.equal(ready.preview,'Preview pronto');assert.equal(ready.ai,'IA não realizada');
+ assert.equal(mediaWorkflow({status:'READY',thumbnail_remote:'derived.jpg',metadata:{analysisStatus:'COMPLETE'}}).ai,'IA concluída');
+ assert.equal(mediaWorkflow({status:'ANALYZING'}).ai,'Analisando com IA');
+ assert.equal(mediaWorkflow({status:'FAILED'}).preview,'Falha no processamento');
+});

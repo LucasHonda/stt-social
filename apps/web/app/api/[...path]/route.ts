@@ -18,6 +18,7 @@ const rules: [RegExp, string[]][] = [
   [/^editorial\/memories\/[a-zA-Z0-9_-]+$/, ["PATCH", "DELETE"]],
   [/^editorial\/(scan|media\/import|uploads|authorizations)$/, ["POST"]],
   [/^editorial\/authorizations\/[a-zA-Z0-9_-]+\/activate$/, ["POST"]],
+  [/^editorial\/catalog\/progress$/, ["GET"]],
   [/^editorial\/media$/, ["GET"]],
   [/^editorial\/media\/[a-zA-Z0-9_-]+$/, ["GET", "PATCH", "DELETE"]],
   [/^editorial\/media\/[a-zA-Z0-9_-]+\/(thumbnail|preview|similar)$/, ["GET"]],

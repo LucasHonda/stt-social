@@ -189,3 +189,9 @@ test("PHOTO/CAROUSEL save image order without sending an obsolete Reel timeline"
     /segmento/i,
   );
 });
+
+test('photo selection refuses unprocessed files even before AI analysis',()=>{
+ assert.equal(eligibleMedia('PHOTO',{type:'IMAGE',id:'pending',status:'DISCOVERED'}),false);
+ assert.equal(eligibleMedia('CAROUSEL',{type:'IMAGE',id:'pending',status:'INSPECTING',sha256:'a'.repeat(64)}),false);
+ assert.equal(eligibleMedia('PHOTO',{type:'IMAGE',id:'ready',status:'REQUIRES_REVIEW',sha256:'a'.repeat(64)}),true);
+});
