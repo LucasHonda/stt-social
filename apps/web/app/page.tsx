@@ -8,6 +8,7 @@ import {
   when,
   label,
   money,
+  publicationView,
   type Row,
 } from "../lib/client";
 import {
@@ -179,7 +180,7 @@ function Field({
 function JsonView({ value }: { value: unknown }) {
   return <pre className="json">{JSON.stringify(value, null, 2)}</pre>;
 }
-function useData(path: string, refresh = 0) {
+function useData(path: string, refresh = 0, pollMs = 0) {
   const [data, setData] = useState<any>(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);
@@ -187,20 +188,21 @@ function useData(path: string, refresh = 0) {
     let live = true;
     setLoading(true);
     setError("");
-    api(path)
-      .then((v) => {
-        if (live) setData(v);
-      })
-      .catch((e) => {
-        if (live) setError(e.message);
-      })
-      .finally(() => {
-        if (live) setLoading(false);
-      });
+    let running = false;
+    const load = async () => {
+      if (running) return;
+      running = true;
+      try { const value = await api(path); if (live) { setData(value); setError(""); } }
+      catch (e) { if (live) setError(e instanceof Error ? e.message : "Falha ao atualizar"); }
+      finally { running = false; if (live) setLoading(false); }
+    };
+    void load();
+    const timer = pollMs ? setInterval(() => void load(), pollMs) : null;
     return () => {
       live = false;
+      if (timer) clearInterval(timer);
     };
-  }, [path, refresh]);
+  }, [path, refresh, pollMs]);
   return { data, error, loading };
 }
 function Problem({ error }: { error: string }) {
@@ -1540,6 +1542,8 @@ function RunEditor(p: Shared & { id: string }) {
     projectRecord?.settings?.accountId || "",
   );
   const [caption, setCaption] = useState(""),
+    [captionGenerating, setCaptionGenerating] = useState(false),
+    [captionError, setCaptionError] = useState(""),
     [ids, setIds] = useState<string[]>([]),
     [timeline, setTimeline] = useState<EditorTimeline | null>(null),
     [feedback, setFeedback] = useState(""),
@@ -1754,6 +1758,16 @@ function RunEditor(p: Shared & { id: string }) {
             />
           </Field>
           <small>{caption.length} caracteres</small>
+          {!caption.trim() && <p>Legenda vazia. A seleção manual não gera texto automaticamente.</p>}
+          <Problem error={captionError} />
+          <button disabled={!editable || captionGenerating} onClick={async () => {
+            setCaptionGenerating(true); setCaptionError("");
+            try { const generated = await api("editorial/runs/" + p.id + "/generate-caption", "POST", {}); setCaption(generated.caption); }
+            catch (e) { setCaptionError(e instanceof Error ? e.message : "Não foi possível gerar a legenda"); }
+            finally { setCaptionGenerating(false); }
+          }}>{captionGenerating ? "Gerando legenda…" : "Gerar legenda com IA"}</button>
+          <small>Revise e salve a legenda antes de preparar o rascunho. Fotos são enquadradas sem bordas; confira o recorte no preview.</small>
+
           <button
             disabled={!editable || !selected.length}
             onClick={() =>
@@ -2683,16 +2697,18 @@ function PublicationReview({
   refresh: number;
   zone: string;
 }) {
-  const { data, error } = useData("publications/" + id + "/preview", refresh),
+  const { data: preview, error } = useData("publications/" + id + "/preview", refresh),
+    { data: current, error: statusError } = useData("publications/" + id + "/status", refresh, 3000),
     { data: settings } = useData("publishing/settings", refresh),
     { data: accounts } = useData("social/accounts", refresh);
   const [schedule, setSchedule] = useState(""),
     [caption, setCaption] = useState(""),
     [confirming, setConfirming] = useState(false);
   useEffect(() => {
-    if (data) setCaption(data.plan?.caption || "");
-  }, [data]);
-  if (!data) return <Problem error={error} />;
+    if (preview) setCaption(preview.plan?.caption ?? preview.caption ?? "");
+  }, [preview?.id, preview?.version]);
+  if (!preview) return <Problem error={error} />;
+  const data = publicationView(preview, current);
   const plan = data.plan || {},
     hash = data.planHash || data.plan_hash,
     version = data.version;
@@ -2705,7 +2721,10 @@ function PublicationReview({
     });
   return (
     <div className="publication-review">
-      <Problem error={error} />
+      <Problem error={error || statusError} />
+      <p aria-live="polite">Status da publicação: {label(data.status)}. Atualização automática a cada 3 segundos.</p>
+      {data.error && <Problem error={data.error.message || data.error.code || "Falha na publicação"} />}
+      {data.status === "PUBLISHED" && <p className="notice">Publicação confirmada pelo Instagram. Este envio não será repetido.</p>}
       <div className="inline-meta">
         <Status value={data.status} />
         <span>Versão {version}</span>
@@ -2793,7 +2812,7 @@ function PublicationReview({
       </button>
       <div className="actions">
         <button
-          disabled={!hash}
+          disabled={!hash || !["DRAFT", "AWAITING_APPROVAL", "APPROVED", "VALIDATION_FAILED", "REJECTED", "TEST_COMPLETED"].includes(data.status)}
           onClick={() => {
             if (
               confirm(
@@ -2833,7 +2852,7 @@ function PublicationReview({
       </div>
       <button
         className="primary"
-        disabled={!settings?.enabled || !data.approved || !hash}
+        disabled={!settings?.enabled || !data.canPublish || !hash}
         onClick={() => setConfirming(true)}
       >
         {settings?.mode === "TEST"

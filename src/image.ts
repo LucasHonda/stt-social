@@ -1,3 +1,4 @@
+export const editorialImageOptions={width:1080,height:1350,fit:'cover',quality:90};
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';

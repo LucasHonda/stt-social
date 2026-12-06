@@ -10,7 +10,7 @@ import {discoverMedia,listMedia,getMedia,updateMedia,findSimilarMedia} from './e
 import {getAISettings,setAISettings,getAIUsage,testAIConnection} from './editorial-ai';
 import {enqueueCatalog,enqueueEditorialRun,editorialQueue,createDiscovery} from './editorial-queue';
 import {getClaudeStatus,requestClaudeAuthStatus,setClaudeConfig,resumeClaudeQueue,getClaudeHistory} from './claude-code-provider';
-import {submitRunRender,prepareRunPublication,executeEditorialTool} from './editorial-harness';
+import {generateRunCaption,submitRunRender,prepareRunPublication,executeEditorialTool} from './editorial-harness';
 import {createAuthorization,activateAutonomous} from './editorial-policy';
 import {editorialTools} from './editorial-contracts';
 import {receiveUpload} from './editorial-ingestion';
@@ -67,6 +67,7 @@ export class EditorialController{
  @Post('runs/:id/retry')async retry(@Param('id')id:string){const run=await editorialService.retryRun(id);await enqueueEditorialRun(id);return run;}
  @Post('runs/:id/revise')async revise(@Param('id')id:string,@Body()body:unknown){const run=await editorialService.revise(id,object(body));await enqueueEditorialRun(id);return run;}
  @Post('runs/:id/render')async render(@Param('id')id:string){const run=await submitRunRender(id);await enqueueEditorialRun(id);return run;}
+ @Post('runs/:id/generate-caption')caption(@Param('id')id:string){return generateRunCaption(id);}
  @Post('runs/:id/prepare-publication')prepare(@Param('id')id:string){return prepareRunPublication(id);}
  @Post('runs/:id/approve')approve(@Param('id')id:string,@Body()body:unknown){return editorialService.approveReview(id,object(body));}
  @Post('runs/:id/feedback')feedback(@Param('id')id:string,@Body()body:unknown){return editorialService.feedback(id,object(body));}

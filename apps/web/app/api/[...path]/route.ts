@@ -25,7 +25,7 @@ const rules: [RegExp, string[]][] = [
   [/^editorial\/runs\/[a-zA-Z0-9_-]+$/, ["GET"]],
   [/^editorial\/runs\/[a-zA-Z0-9_-]+\/preview$/, ["GET"]],
   [
-    /^editorial\/runs\/[a-zA-Z0-9_-]+\/(cancel|retry|revise|render|prepare-publication|feedback|approve)$/,
+    /^editorial\/runs\/[a-zA-Z0-9_-]+\/(cancel|retry|revise|render|prepare-publication|generate-caption|feedback|approve)$/,
     ["POST"],
   ],
   [/^editorial\/runs\/[a-zA-Z0-9_-]+\/content$/, ["PATCH"]],
@@ -143,7 +143,7 @@ async function handle(
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(
-        path === "editorial/uploads" ? 300000 : 60000,
+        path === "editorial/uploads" || path.endsWith("/generate-caption") ? 330000 : 60000,
       ),
       ...(body instanceof ReadableStream ? { duplex: "half" } : {}),
     } as RequestInit);

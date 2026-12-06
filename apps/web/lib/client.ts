@@ -118,3 +118,18 @@ export function money(n: unknown) {
     maximumFractionDigits: 4,
   }).format(Number(n));
 }
+
+// The preview endpoint is flat; durable status includes a nested plan.
+export function publicationView(preview: Row, current?: Row | null): Row {
+  const status = current?.id === preview.id ? current : null;
+  const sameVersion = !status || (status.version === preview.version && status.plan_hash === preview.planHash);
+  const plan = status?.plan || preview.plan || {
+    accountId: preview.accountId, type: preview.type, caption: preview.caption,
+    media: preview.media, cover: preview.cover, options: preview.options,
+    publication: { scheduledAt: preview.scheduledAt, timezone: preview.timezone },
+  };
+  const value: Row = {...preview, ...status, plan, planHash: status?.plan_hash || preview.planHash};
+  value.approved = preview.approved === true && sameVersion;
+  value.canPublish = value.approved && ['APPROVED','TEST_COMPLETED','SCHEDULED'].includes(value.status);
+  return value;
+}
